@@ -1,0 +1,23 @@
+# 빌드 결과
+backend/build/
+backend/.gradle/
+backend/bin/
+backend/src/main/resources/static/
+frontend/dist/
+frontend/node_modules/
+
+# 로컬 H2 데이터 파일
+backend/data/
+*.mv.db
+*.trace.db
+
+# 로그·IDE
+*.log
+build-log.txt
+run-log.txt
+test-log.txt
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.env

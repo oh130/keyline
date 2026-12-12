@@ -1,0 +1,5 @@
+# Render(리눅스)에서 도커 빌드할 때 gradlew가 CRLF면 실행이 안 되므로 LF로 고정
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
