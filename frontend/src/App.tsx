@@ -1,0 +1,69 @@
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Box, CircularProgress } from '@mui/material';
+import { homePath, useAuth } from './auth/AuthContext';
+import Layout from './components/Layout';
+import type { Role } from './api/types';
+import LoginPage from './pages/LoginPage';
+
+// 화면별로 코드를 나눠 첫 로딩을 가볍게 한다
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+
+function FullScreenLoader() {
+  return (
+    <Box sx={{ height: '100vh', display: 'grid', placeItems: 'center' }}>
+      <CircularProgress />
+    </Box>
+  );
+}
+
+/** 로그인 안 했으면 로그인 화면으로, 역할이 안 맞으면 자기 첫 화면으로 */
+function Guard({ roles, children }: { roles?: Role[]; children: ReactNode }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <FullScreenLoader />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (roles && !roles.includes(user.role)) return <Navigate to={homePath(user.role)} replace />;
+  return <>{children}</>;
+}
+
+export default function App() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullScreenLoader />;
+
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to={homePath(user.role)} replace /> : <LoginPage />} />
+      <Route
+        element={
+          <Guard>
+            <Layout />
+          </Guard>
+        }
+      >
+        <Route
+          index
+          element={
+            user?.role === 'WORKER' ? <Navigate to="/workstation" replace /> : <Suspense fallback={null}><DashboardPage /></Suspense>
+          }
+        />
+        <Route path="*" element={<Lazy><NotFoundPage /></Lazy>} />
+      </Route>
+    </Routes>
+  );
+}
+
+function Lazy({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <Box sx={{ py: 10, display: 'grid', placeItems: 'center' }}>
+          <CircularProgress size={28} />
+        </Box>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
