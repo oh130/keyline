@@ -8,6 +8,8 @@ import LoginPage from './pages/LoginPage';
 
 // 화면별로 코드를 나눠 첫 로딩을 가볍게 한다
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const OrdersPage = lazy(() => import('./pages/OrdersPage'));
+const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function FullScreenLoader() {
@@ -27,6 +29,8 @@ function Guard({ roles, children }: { roles?: Role[]; children: ReactNode }) {
   if (roles && !roles.includes(user.role)) return <Navigate to={homePath(user.role)} replace />;
   return <>{children}</>;
 }
+
+const MGR: Role[] = ['ADMIN', 'MANAGER'];
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -48,6 +52,8 @@ export default function App() {
             user?.role === 'WORKER' ? <Navigate to="/workstation" replace /> : <Suspense fallback={null}><DashboardPage /></Suspense>
           }
         />
+        <Route path="orders" element={<Guard roles={MGR}><Lazy><OrdersPage /></Lazy></Guard>} />
+        <Route path="orders/:id" element={<Guard roles={MGR}><Lazy><OrderDetailPage /></Lazy></Guard>} />
         <Route path="*" element={<Lazy><NotFoundPage /></Lazy>} />
       </Route>
     </Routes>
