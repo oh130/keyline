@@ -10,6 +10,8 @@ import LoginPage from './pages/LoginPage';
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
 const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'));
+const WorkOrdersPage = lazy(() => import('./pages/WorkOrdersPage'));
+const WorkOrderDetailPage = lazy(() => import('./pages/WorkOrderDetailPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function FullScreenLoader() {
@@ -54,6 +56,8 @@ export default function App() {
         />
         <Route path="orders" element={<Guard roles={MGR}><Lazy><OrdersPage /></Lazy></Guard>} />
         <Route path="orders/:id" element={<Guard roles={MGR}><Lazy><OrderDetailPage /></Lazy></Guard>} />
+        <Route path="work-orders" element={<Lazy><WorkOrdersPage /></Lazy>} />
+        <Route path="work-orders/:id" element={<Lazy><WorkOrderDetailPage /></Lazy>} />
         <Route path="*" element={<Lazy><NotFoundPage /></Lazy>} />
       </Route>
     </Routes>
