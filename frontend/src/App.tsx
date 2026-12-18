@@ -16,6 +16,9 @@ const WorkstationPage = lazy(() => import('./pages/WorkstationPage'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const QualityPage = lazy(() => import('./pages/QualityPage'));
 const TracePage = lazy(() => import('./pages/TracePage'));
+const MasterDataPage = lazy(() => import('./pages/MasterDataPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
+const AuditPage = lazy(() => import('./pages/AuditPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function FullScreenLoader() {
@@ -66,6 +69,9 @@ export default function App() {
         <Route path="inventory" element={<Lazy><InventoryPage /></Lazy>} />
         <Route path="quality" element={<Guard roles={MGR}><Lazy><QualityPage /></Lazy></Guard>} />
         <Route path="trace" element={<Lazy><TracePage /></Lazy>} />
+        <Route path="master" element={<Lazy><MasterDataPage /></Lazy>} />
+        <Route path="admin/users" element={<Guard roles={['ADMIN']}><Lazy><UsersPage /></Lazy></Guard>} />
+        <Route path="admin/audit" element={<Guard roles={['ADMIN']}><Lazy><AuditPage /></Lazy></Guard>} />
         <Route path="*" element={<Lazy><NotFoundPage /></Lazy>} />
       </Route>
     </Routes>
