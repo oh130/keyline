@@ -31,7 +31,8 @@ export const theme = createTheme({
   components: {
     MuiCssBaseline: {
       styleOverrides: {
-        body: { WebkitFontSmoothing: 'antialiased' },
+        // keep-all: 한글이 단어 중간에서 줄바꿈되지 않게
+        body: { WebkitFontSmoothing: 'antialiased', wordBreak: 'keep-all' },
         '.mono': { fontFamily: '"JetBrains Mono", Consolas, "D2Coding", monospace', letterSpacing: '-0.01em' },
       },
     },

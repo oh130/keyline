@@ -30,7 +30,7 @@ export default function DashboardPage() {
     <>
       <PageHeader
         title={`안녕하세요, ${user?.name}님`}
-        description="오늘 공방의 주문·생산·재고 상황입니다."
+        description="오늘의 주문·생산·재고 현황입니다."
         actions={<Button variant="contained" onClick={() => navigate('/orders?new=1')}>주문 등록</Button>}
       />
       <QueryState isLoading={isLoading} error={error} skeleton={8}>

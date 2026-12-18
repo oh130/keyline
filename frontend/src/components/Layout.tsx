@@ -89,7 +89,7 @@ export default function Layout() {
         <Logo size={30} />
         <Box>
           <Typography variant="h6" sx={{ lineHeight: 1.1, fontWeight: 900 }}>KeyLine</Typography>
-          <Typography variant="caption" color="text.secondary">공방 생산·재고 관리</Typography>
+          <Typography variant="caption" color="text.secondary">생산·재고 관리</Typography>
         </Box>
       </Toolbar>
       <Divider />

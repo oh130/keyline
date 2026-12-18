@@ -122,10 +122,10 @@ public class DataSeeder implements ApplicationRunner {
 
 	private void seed() {
 		at(-21, 9, 0);
-		user("admin", "admin1234", "김공방", Role.ADMIN);
-		user("manager", "manager1234", "박생산", Role.MANAGER);
-		user("worker1", "worker1234", "이조립", Role.WORKER);
-		user("worker2", "worker1234", "최검사", Role.WORKER);
+		user("admin", "admin1234", "관리자", Role.ADMIN);
+		user("manager", "manager1234", "생산 담당", Role.MANAGER);
+		user("worker1", "worker1234", "작업자 1", Role.WORKER);
+		user("worker2", "worker1234", "작업자 2", Role.WORKER);
 
 		masterData();
 

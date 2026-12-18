@@ -6,7 +6,7 @@ plugins {
 
 group = 'com.keyline'
 version = '1.0.0'
-description = 'KeyLine - 소규모 공방 생산·재고 관리 시스템'
+description = 'KeyLine - 수제 키보드 생산·재고 관리'
 
 java {
 	toolchain {
