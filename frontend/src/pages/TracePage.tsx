@@ -37,7 +37,7 @@ export default function TracePage() {
 
   return (
     <>
-      <PageHeader title="추적" description="시리얼 번호로 들어간 부품 로트를, 로트 번호로 그 로트가 들어간 완제품과 고객을 찾습니다." />
+      <PageHeader title="추적" description="시리얼 → 사용 부품 로트 / 로트 → 사용 완제품·고객" />
       <Card sx={{ mb: 3 }}>
         <CardContent>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
@@ -79,7 +79,7 @@ export default function TracePage() {
       </Card>
       {serial ? <UnitView serial={serial} /> : lot ? <LotView lotNo={lot} /> : (
         <Card>
-          <EmptyState title="추적할 시리얼이나 로트를 입력하세요." description="예시: 품질 화면의 의심 로트, 또는 작업대에서 본 시리얼" />
+          <EmptyState title="추적할 시리얼이나 로트를 입력하세요." description="예: 품질 화면의 의심 로트, 작업대의 시리얼" />
         </Card>
       )}
     </>
@@ -141,7 +141,7 @@ function UnitTraceView({ t }: { t: UnitTrace }) {
         </Card>
       </Grid>
       <Grid size={{ xs: 12, lg: 8 }}>
-        <SectionCard title={`투입된 부품 로트 (${t.materials.length})`} subtitle="로트를 누르면 같은 로트가 들어간 다른 제품을 찾습니다." noPadding>
+        <SectionCard title={`투입된 부품 로트 (${t.materials.length})`} subtitle="로트 클릭 시 역방향 조회" noPadding>
           <Box sx={{ overflowX: 'auto' }}>
             <Table size="small">
               <TableHead>
@@ -181,7 +181,7 @@ function UnitTraceView({ t }: { t: UnitTrace }) {
         </SectionCard>
       </Grid>
       <Grid size={{ xs: 12, lg: 4 }}>
-        <SectionCard title="공정 이력" subtitle="공정마다 언제, 어느 설비에서, 누가 했는지">
+        <SectionCard title="공정 이력" subtitle="공정별 일시·설비·작업자">
           <Timeline items={[
             ...t.operations.map((o) => {
               const insp = o.stepType === 'INSPECTION'
@@ -282,7 +282,7 @@ function LotTraceView({ t }: { t: LotTrace }) {
       {shipped > 0 && failed > 0 && (
         <Grid size={12}>
           <Alert severity="warning">
-            <b>리콜 검토 대상 고객:</b> {t.shippedCustomers.join(', ')}. 이 로트가 들어간 제품이 이미 출하됐고, 같은 로트에서 불량이 나왔습니다.
+            <b>리콜 검토 대상 고객:</b> {t.shippedCustomers.join(', ')}. 이 로트 사용 제품 출하됨, 같은 로트에서 불량 발생.
           </Alert>
         </Grid>
       )}

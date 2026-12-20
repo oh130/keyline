@@ -22,10 +22,10 @@ const pct = (v: number | null) => (v == null ? '-' : `${v.toFixed(1)}%`);
 
 /** 시간 분해 막대의 네 구간. 색만으로 구분하지 않도록 범례에 이름과 분을 같이 쓴다. */
 const LOSSES: { key: keyof TimeBreakdown; label: string; color: string; what: string }[] = [
-  { key: 'downMinutes', label: '비가동', color: '#DC2626', what: '고장·셋업 등으로 멈춘 시간 → 가동률 손실' },
-  { key: 'speedLossMinutes', label: '속도 손실', color: '#D97706', what: '표준 시간보다 느렸거나 작업 사이에 쉰 시간 → 성능 손실' },
-  { key: 'qualityLossMinutes', label: '품질 손실', color: '#7C3AED', what: '불량품을 만드는 데 쓴 시간 → 품질 손실' },
-  { key: 'fullyProductiveMinutes', label: '가치 시간', color: '#16A34A', what: '양품을 표준 속도로 만든 시간 = OEE' },
+  { key: 'downMinutes', label: '비가동', color: '#DC2626', what: '고장·셋업 등 정지 시간 (가동률 손실)' },
+  { key: 'speedLossMinutes', label: '속도 손실', color: '#D97706', what: '표준 시간 초과분, 작업 간 공백 (성능 손실)' },
+  { key: 'qualityLossMinutes', label: '품질 손실', color: '#7C3AED', what: '불합격 유닛 생산 시간 (품질 손실)' },
+  { key: 'fullyProductiveMinutes', label: '양품 시간', color: '#16A34A', what: '양품 × 표준 시간 (= OEE)' },
 ];
 
 /**
@@ -59,7 +59,7 @@ export default function EquipmentPage() {
     <>
       <PageHeader
         title="설비·가동률"
-        description="설비가 멈추면 여기서 기록합니다. 멈춘 설비의 공정은 작업대에서 처리할 수 없습니다."
+        description="설비 상태, 정지 기록, OEE. 정지 중인 설비의 공정은 작업대에서 처리 불가."
         actions={
           <ToggleButtonGroup size="small" exclusive value={days} onChange={(_, v) => v && setDays(v)}>
             {RANGES.map((d) => <ToggleButton key={d} value={d}>{d}일</ToggleButton>)}
@@ -129,9 +129,9 @@ export default function EquipmentPage() {
 
 function OeeExplainer({ average, shift }: { average: number | null; shift: string }) {
   const parts = [
-    { name: '가동률', q: '멈추지 않고 돌았나', calc: '(계획 시간 − 정지) ÷ 계획 시간' },
-    { name: '성능', q: '표준 속도로 만들었나', calc: '표준 시간 × 생산 수 ÷ 가동 시간' },
-    { name: '품질', q: '양품을 만들었나', calc: '양품 수 ÷ 생산 수' },
+    { name: '가동률', q: '정지 손실', calc: '(계획 시간 − 정지) ÷ 계획 시간' },
+    { name: '성능', q: '속도 손실', calc: '표준 시간 × 생산 수 ÷ 가동 시간' },
+    { name: '품질', q: '불량 손실', calc: '양품 수 ÷ 생산 수' },
   ];
   return (
     <Card>
@@ -156,7 +156,7 @@ function OeeExplainer({ average, shift }: { average: number | null; shift: strin
               ))}
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-              계획 시간 = 그날 첫 작업 시작부터 마지막 작업 끝까지 (근무 {shift} 안). 일감이 없어 쉰 시간은 손실로 치지 않습니다.
+              계획 시간: 당일 첫 작업 시작 ~ 마지막 작업 종료 (근무 {shift} 내). 작업 없는 시간은 제외.
             </Typography>
           </Box>
         </Stack>
@@ -236,8 +236,8 @@ function EquipmentDetail({ e, days }: { e: EquipmentOee; days: number }) {
     <Grid container spacing={2}>
       <Grid size={12}>
         <SectionCard
-          title={`${e.code} ${e.name} · 계획 시간은 어디로 갔나`}
-          subtitle={`최근 ${days}일 중 작업이 있던 ${e.plannedDays}일, 계획 시간 ${fmtMin(t.plannedMinutes)}`}
+          title={`${e.code} ${e.name} · 계획 시간 구성`}
+          subtitle={`최근 ${days}일 중 작업일 ${e.plannedDays}일 · 계획 시간 ${fmtMin(t.plannedMinutes)}`}
         >
           {t.plannedMinutes === 0 ? <EmptyState title="이 기간에 가동 기록이 없습니다." /> : (
             <>
@@ -271,7 +271,7 @@ function EquipmentDetail({ e, days }: { e: EquipmentOee; days: number }) {
         </SectionCard>
       </Grid>
       <Grid size={{ xs: 12, lg: 8 }}>
-        <SectionCard title="일별 OEE" subtitle="막대에 올리면 그날의 가동률·성능·품질. 빈 칸은 작업이 없던 날">
+        <SectionCard title="일별 OEE" subtitle="빈 칸: 작업 없는 날">
           <Box sx={{ height: 260 }}>
             <ResponsiveContainer>
               <BarChart data={e.daily} margin={{ top: 10, right: 16, left: -16, bottom: 0 }}>
@@ -287,7 +287,7 @@ function EquipmentDetail({ e, days }: { e: EquipmentOee; days: number }) {
         </SectionCard>
       </Grid>
       <Grid size={{ xs: 12, lg: 4 }}>
-        <SectionCard title="정지 사유" subtitle="가동률을 깎은 시간">
+        <SectionCard title="정지 사유" subtitle="사유별 정지 시간">
           {reasons.length === 0 ? <EmptyState title="멈춘 적이 없습니다." /> : (
             <Stack spacing={1.4} sx={{ mt: 1 }}>
               {reasons.map(([r, m]) => (
@@ -371,7 +371,7 @@ function StopDialog({ equipment, onClose }: { equipment: Equipment | null; onClo
         </Box>
         <TextField label="메모 (선택)" value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={2} />
         <Alert severity="info" sx={{ mt: 2 }}>
-          지금 시각부터 정지로 기록됩니다{user ? ` (기록자 ${user.name})` : ''}. 다시 돌리면 '재가동'을 누르세요.
+          현재 시각부터 정지로 기록{user ? ` (기록자 ${user.name})` : ''}. 복구 후 '재가동' 클릭.
         </Alert>
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>

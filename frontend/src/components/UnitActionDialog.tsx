@@ -106,7 +106,7 @@ export function FailedUnitDialog({ unit, canScrap, onClose }: { unit: Unit | nul
     if (!unit) return;
     try {
       await action.mutateAsync({ serial: unit.serialNo, action: { kind, note } });
-      notify.success(kind === 'rework' ? `${unit.serialNo} 재작업 완료. 같은 검사를 다시 받습니다.` : `${unit.serialNo} 폐기 처리.`);
+      notify.success(kind === 'rework' ? `${unit.serialNo} 재작업 완료. 같은 검사 공정으로 복귀.` : `${unit.serialNo} 폐기 처리.`);
       onClose();
     } catch (e) { notify.error(e); }
   };
@@ -122,8 +122,8 @@ export function FailedUnitDialog({ unit, canScrap, onClose }: { unit: Unit | nul
               {unit.lastInspectionNote && <> — {unit.lastInspectionNote}</>}
             </Alert>
             <Typography variant="body2" color="text.secondary">
-              <b>재작업</b>: 고친 뒤 떨어진 검사 공정으로 되돌립니다. 사용한 부품 로트 기록은 그대로 남습니다.<br />
-              <b>폐기</b>: 수리가 불가능하면 폐기합니다. 같은 작업 지시에서 한 대를 다시 조립할 수 있게 됩니다.
+              <b>재작업</b>: 수리 후 불합격한 검사 공정으로 복귀. 부품 로트 기록 유지.<br />
+              <b>폐기</b>: 수리 불가 시. 같은 작업 지시에서 1대 추가 조립 가능.
             </Typography>
             <TextField label="조치 내용" value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={2} />
           </Stack>

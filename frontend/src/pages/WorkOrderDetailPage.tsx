@@ -35,7 +35,7 @@ export default function WorkOrderDetailPage() {
     setShortage(null);
     try {
       await action.mutateAsync({ id, action: 'release' });
-      notify.success('승인했습니다. 이제 조립할 수 있습니다.');
+      notify.success('승인 완료. 조립 가능.');
     } catch (e) {
       // 서버가 승인을 막은 이유(부족 부품 목록)를 details로 돌려주므로 그대로 보여준다
       if (e instanceof ApiError && e.code === 'MATERIAL_SHORTAGE') setShortage(e.details as CheckResult);
@@ -47,7 +47,7 @@ export default function WorkOrderDetailPage() {
     try {
       const u = await assemble.mutateAsync(id);
       setLastSerial(u.serialNo);
-      notify.success(`${u.serialNo} 조립 완료. 부품이 선입선출로 차감됐습니다.`);
+      notify.success(`${u.serialNo} 조립 완료 (부품 선입선출 차감)`);
     } catch (e) {
       notify.error(e);
     }
@@ -167,7 +167,7 @@ export default function WorkOrderDetailPage() {
                       </>
                     ) : (
                       <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-                        {w.status === 'DRAFT' ? '승인되면 조립할 수 있습니다.' : '이 작업 지시는 끝났습니다.'}
+                        {w.status === 'DRAFT' ? '승인 후 조립 가능' : '종료된 작업 지시'}
                       </Typography>
                     )}
                   </CardContent>
@@ -181,7 +181,7 @@ export default function WorkOrderDetailPage() {
                     subtitle={w.status === 'DRAFT' ? '다른 작업 지시가 예약한 몫을 빼고 계산합니다.' : '이 작업 지시의 예약분은 이미 확보되어 있습니다.'}
                   >
                     {shortage && (
-                      <Alert severity="error" sx={{ mb: 2 }}>승인하려 했지만 자재가 부족해 막혔습니다. 아래 부품을 먼저 입고하세요.</Alert>
+                      <Alert severity="error" sx={{ mb: 2 }}>자재 부족으로 승인 불가. 아래 부품 입고 필요.</Alert>
                     )}
                     <MaterialCheck check={shortage ?? data.materials} showReceiveLinks={isMgr} />
                   </SectionCard>

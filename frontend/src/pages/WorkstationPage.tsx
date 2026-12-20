@@ -102,7 +102,7 @@ export default function WorkstationPage() {
 
   return (
     <>
-      <PageHeader title="작업대" description={`${user?.name}님, 시리얼을 스캔하거나 대기열에서 골라 다음 공정을 기록하세요.`} />
+      <PageHeader title="작업대" description={`${user?.name} · 시리얼 스캔 또는 대기열에서 선택`} />
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, lg: 7 }}>
           <Card sx={{ mb: 3 }}>
@@ -272,7 +272,7 @@ function ScannedUnit({ u, onAct, busy, onTrace }: { u: Unit; onAct: (u: Unit) =>
               {down ? `${u.currentStep!.equipmentCode} 정지 중` : next.text}
             </Button>
           ) : (
-            <Typography color="text.secondary" sx={{ alignSelf: 'center' }}>더 할 공정이 없습니다.</Typography>
+            <Typography color="text.secondary" sx={{ alignSelf: 'center' }}>남은 공정 없음</Typography>
           )}
         </Stack>
       </Stack>

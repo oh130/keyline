@@ -16,7 +16,6 @@ import type { OrderStatus } from '../api/types';
 import { KpiCard, PageHeader, QueryState, SectionCard, StatusChip } from '../components/common';
 import { DEFECT, ORDER_STATUS, STEP_TYPE, STOCK_STATE } from '../labels';
 import { dueLabel, fmtDate, fmtNumber, fmtShortDate } from '../format';
-import { useAuth } from '../auth/AuthContext';
 
 const PIPELINE: OrderStatus[] = ['RECEIVED', 'IN_PRODUCTION', 'READY', 'SHIPPED'];
 
@@ -24,13 +23,12 @@ export default function DashboardPage() {
   const { data, isLoading, error } = useDashboard();
   const navigate = useNavigate();
   const theme = useTheme();
-  const { user } = useAuth();
 
   return (
     <>
       <PageHeader
-        title={`안녕하세요, ${user?.name}님`}
-        description="오늘의 주문·생산·재고 현황입니다."
+        title="대시보드"
+        description="주문·생산·재고 현황"
         actions={<Button variant="contained" onClick={() => navigate('/orders?new=1')}>주문 등록</Button>}
       />
       <QueryState isLoading={isLoading} error={error} skeleton={8}>
@@ -38,8 +36,8 @@ export default function DashboardPage() {
           <Stack spacing={2.5}>
             {(data.kpis.shortParts > 0 || data.kpis.overdueOrders > 0) && (
               <Alert severity="error" variant="outlined" sx={{ bgcolor: 'background.paper' }}>
-                {data.kpis.overdueOrders > 0 && <>납기가 지난 주문이 <b>{data.kpis.overdueOrders}건</b> 있습니다. </>}
-                {data.kpis.shortParts > 0 && <>승인된 작업을 끝내기에도 모자란 부품이 <b>{data.kpis.shortParts}종</b> 있습니다.</>}
+                {data.kpis.overdueOrders > 0 && <>납기 지연 주문 <b>{data.kpis.overdueOrders}건</b>. </>}
+                {data.kpis.shortParts > 0 && <>예약 대비 부족 부품 <b>{data.kpis.shortParts}종</b>.</>}
               </Alert>
             )}
             {data.kpis.downEquipment > 0 && (
@@ -100,7 +98,7 @@ export default function DashboardPage() {
             </SectionCard>
 
             {/* 공정별 재공 */}
-            <SectionCard title="공정별 대기" subtitle="지금 각 공정 앞에 쌓인 유닛 수. 숫자가 큰 곳이 병목입니다.">
+            <SectionCard title="공정별 대기" subtitle="공정별 대기 유닛 수">
               {data.wip.length === 0 ? (
                 <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>공정 중인 유닛이 없습니다.</Typography>
               ) : (
@@ -197,7 +195,7 @@ export default function DashboardPage() {
                   action={<Chip size="small" icon={<LocalShippingRoundedIcon />} label={`최근 30일 출하 ${fmtNumber(data.kpis.shippedUnits30d)}대`} />}
                 >
                   {data.dueSoon.length === 0 ? (
-                    <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>임박한 납기가 없습니다.</Typography>
+                    <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>7일 이내 납기 없음</Typography>
                   ) : (
                     <List dense disablePadding>
                       {data.dueSoon.map((o) => {
@@ -227,7 +225,7 @@ export default function DashboardPage() {
                   action={<Button size="small" onClick={() => navigate('/inventory')}>재고 화면</Button>}
                 >
                   {data.stockAlerts.length === 0 ? (
-                    <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>모든 부품이 안전재고 이상입니다.</Typography>
+                    <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>안전재고 미만 부품 없음</Typography>
                   ) : (
                     <List dense disablePadding sx={{ maxHeight: 320, overflowY: 'auto' }}>
                       {data.stockAlerts.map((s) => (

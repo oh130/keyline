@@ -36,7 +36,7 @@ export default function QualityPage() {
     <>
       <PageHeader
         title="품질"
-        description="검사에서 불합격 사유를 코드로 남기기 때문에, 어떤 불량이 많은지와 어느 부품 로트가 의심스러운지 계산할 수 있습니다."
+        description="검사 기록 기준 불량 유형, 제품별 직행률, 의심 로트"
         actions={
           <ToggleButtonGroup size="small" exclusive value={days} onChange={(_, v) => v && setDays(v)}>
             {RANGES.map((d) => <ToggleButton key={d} value={d}>{d}일</ToggleButton>)}
@@ -87,7 +87,7 @@ export default function QualityPage() {
                   </Box>
                 )}
                 {data.pareto.length > 0 && (
-                  <Typography variant="caption" color="text.secondary">진한 막대 = 누적 80%에 들어가는 핵심 불량 유형</Typography>
+                  <Typography variant="caption" color="text.secondary">진한 막대: 누적 80% 이내 불량 유형</Typography>
                 )}
               </SectionCard>
             </Grid>
@@ -135,7 +135,7 @@ export default function QualityPage() {
                 subtitle="같은 제품을 다른 로트로 만든 유닛보다 불합격률이 1.5배 이상 높은 로트 (이 로트 5대·비교군 3대 이상일 때만 판단)"
                 noPadding
               >
-                {data.suspectLots.length === 0 ? <EmptyState title="의심 로트가 없습니다." description="불량이 특정 로트에 몰려 있지 않습니다." /> : (
+                {data.suspectLots.length === 0 ? <EmptyState title="의심 로트가 없습니다." description="기준을 넘는 로트 없음" /> : (
                   <>
                     {data.suspectLots.some((l) => !l.onHold && l.lift >= 2) && (
                       <Alert severity="error" sx={{ mx: 2.5, mb: 1.5 }}>

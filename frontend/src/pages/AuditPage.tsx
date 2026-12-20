@@ -42,7 +42,7 @@ export default function AuditPage() {
 
   return (
     <>
-      <PageHeader title="감사 로그" description="모든 변경 작업이 이 기록과 같은 트랜잭션으로 남습니다. 작업이 실패하면 기록도 남지 않습니다." />
+      <PageHeader title="감사 로그" description="데이터 변경 이력 (작업과 같은 트랜잭션으로 기록)" />
       <Card>
         <Stack direction="row" sx={{ p: 2 }}>
           <TextField

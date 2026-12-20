@@ -47,7 +47,7 @@ export default function WorkOrderFormDialog({ open, onClose, onCreated, order }:
         productId: order ? null : Number(productId), salesOrderId: order?.id ?? null, quantity,
         assigneeId: assigneeId === '' ? null : assigneeId, dueDate: dueDate || null, note: note.trim() || null,
       });
-      notify.success(`작업 지시 ${w.woNo}을(를) 만들었습니다. 승인하면 생산을 시작할 수 있습니다.`);
+      notify.success(`작업 지시 ${w.woNo} 생성 (승인 대기)`);
       onCreated?.(w);
       onClose();
     } catch (e) {

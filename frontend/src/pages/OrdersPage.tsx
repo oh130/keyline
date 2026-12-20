@@ -71,7 +71,7 @@ export default function OrdersPage() {
     <>
       <PageHeader
         title="판매 주문"
-        description="주문을 받고, 작업 지시로 넘기고, 포장이 끝나면 출하합니다."
+        description="주문 등록, 작업 지시 연결, 출하 처리"
         actions={
           <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setParams((p) => { p.set('new', '1'); return p; })}>
             주문 등록

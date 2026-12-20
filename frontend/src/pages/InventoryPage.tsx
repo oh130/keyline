@@ -35,7 +35,7 @@ export default function InventoryPage() {
     <>
       <PageHeader
         title="재고"
-        description="재고는 로트 단위로 관리합니다. 생산에 투입하면 오래된 로트부터 자동으로 차감되고, 모든 변동이 이력으로 남습니다."
+        description="로트 단위 재고. 생산 투입 시 오래된 로트부터 차감(선입선출)."
         actions={isMgr && <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openReceive()}>입고 등록</Button>}
       />
       <Card>
@@ -250,7 +250,7 @@ export function LotActionDialog({ state, onClose }: { state: { kind: 'hold' | 'a
       if (kind === 'hold') await action.mutateAsync({ lotId: lot.id, action: 'hold', reason });
       else if (kind === 'release') await action.mutateAsync({ lotId: lot.id, action: 'release' });
       else await action.mutateAsync({ lotId: lot.id, action: 'adjust', delta, reason });
-      notify.success(kind === 'hold' ? `${lot.lotNo}를 격리했습니다. 이제 생산에 투입되지 않습니다.` : kind === 'release' ? '격리를 해제했습니다.' : '수량을 조정했습니다.');
+      notify.success(kind === 'hold' ? `${lot.lotNo} 격리 완료. 생산 투입 대상에서 제외됩니다.` : kind === 'release' ? '격리를 해제했습니다.' : '수량을 조정했습니다.');
       onClose();
     } catch (e) { notify.error(e); }
   };
@@ -264,7 +264,7 @@ export function LotActionDialog({ state, onClose }: { state: { kind: 'hold' | 'a
       <DialogContent dividers>
         {kind === 'hold' && (
           <Stack spacing={2}>
-            <Alert severity="warning">격리하면 선입선출 투입 대상에서 빠집니다. 이미 투입된 완제품은 추적 화면에서 확인하세요.</Alert>
+            <Alert severity="warning">격리된 로트는 생산에 투입되지 않습니다. 이미 투입된 완제품은 추적 화면에서 조회.</Alert>
             <TextField label="격리 사유" required value={reason} onChange={(e) => setReason(e.target.value)} fullWidth autoFocus />
           </Stack>
         )}

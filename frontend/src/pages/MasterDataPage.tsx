@@ -225,7 +225,7 @@ function BomPanel({ productId, isAdmin, onEdit }: { productId: number; isAdmin: 
           <Box sx={{ flex: 1 }}>
             <Typography variant="h6">{data.product.name}</Typography>
             <Typography color="text.secondary" variant="body2">{data.product.description ?? '설명 없음'}</Typography>
-            <Typography variant="subtitle2" sx={{ mt: 2 }}>BOM · 한 대에 들어가는 부품</Typography>
+            <Typography variant="subtitle2" sx={{ mt: 2 }}>BOM (대당 부품)</Typography>
           </Box>
           {isAdmin && !editing && (
             <>
@@ -320,7 +320,7 @@ const toInputs = (d: ProductDetail): RoutingStepInput[] =>
 /** 서버와 같은 규칙을 미리 보여줘서, 저장을 눌러 보기 전에 뭐가 틀렸는지 알 수 있게 한다 */
 function routingProblem(steps: RoutingStepInput[]): string | null {
   if (steps.length < 2) return '공정은 2개 이상이어야 합니다.';
-  if (steps[0].type !== 'ASSEMBLY') return '첫 공정은 조립이어야 합니다. (부품 투입과 시리얼 발급이 여기서 일어납니다)';
+  if (steps[0].type !== 'ASSEMBLY') return '첫 공정은 조립이어야 합니다. (부품 투입·시리얼 발급 공정)';
   if (steps[steps.length - 1].type !== 'PACKING') return '마지막 공정은 포장이어야 합니다.';
   if (steps.filter((s) => s.type === 'ASSEMBLY').length > 1 || steps.filter((s) => s.type === 'PACKING').length > 1) {
     return '조립과 포장은 한 번씩만 넣을 수 있습니다.';
@@ -370,8 +370,8 @@ function RoutingPanel({ productId, isAdmin }: { productId: number; isAdmin: bool
       <CardContent>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
           <Box sx={{ flex: 1 }}>
-            <Typography variant="subtitle2">라우팅 · 만드는 순서</Typography>
-            <Typography variant="body2" color="text.secondary">공정마다 설비와 표준 시간을 정합니다. 작업대는 이 순서대로만 진행됩니다.</Typography>
+            <Typography variant="subtitle2">라우팅</Typography>
+            <Typography variant="body2" color="text.secondary">공정 순서, 설비, 표준 시간. 작업대는 이 순서로만 진행.</Typography>
           </Box>
           {isAdmin && !editing && (
             <Button size="small" variant="contained" disabled={data.routingLocked} startIcon={data.routingLocked ? <LockRoundedIcon /> : <EditRoundedIcon />} onClick={() => setEditing(true)}>
@@ -380,7 +380,7 @@ function RoutingPanel({ productId, isAdmin }: { productId: number; isAdmin: bool
           )}
         </Stack>
         {data.routingLocked && isAdmin && (
-          <Alert severity="info" sx={{ mt: 2 }}>공정 중인 유닛이 있어서 지금은 바꿀 수 없습니다. 모두 포장되거나 폐기되면 바꿀 수 있습니다.</Alert>
+          <Alert severity="info" sx={{ mt: 2 }}>공정 중인 유닛이 있어 수정 불가. 모두 포장 또는 폐기된 뒤 수정 가능.</Alert>
         )}
       </CardContent>
       <Box sx={{ overflowX: 'auto' }}>
@@ -489,7 +489,7 @@ function ProductDialog({ product, onClose, onCreated }: { product: Product | 'ne
   const submit = async () => {
     try {
       const p = await save.mutateAsync({ id: isNew ? undefined : (product as Product).id, input: { ...f, code: f.code.trim().toUpperCase(), description: f.description?.trim() || null } });
-      notify.success(isNew ? '제품을 등록했습니다. 이제 BOM을 입력하세요.' : '제품을 수정했습니다.');
+      notify.success(isNew ? '제품을 등록했습니다. BOM을 입력하세요.' : '제품을 수정했습니다.');
       if (isNew) onCreated(p);
       onClose();
     } catch (e) { notify.error(e); }

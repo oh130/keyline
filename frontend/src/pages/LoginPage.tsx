@@ -68,9 +68,9 @@ export default function LoginPage() {
               <Typography sx={{ fontSize: 22, fontWeight: 800 }}>KeyLine</Typography>
             </Stack>
             <Typography component="h1" sx={{ fontSize: { xs: 32, md: 40 }, fontWeight: 800, lineHeight: 1.3, letterSpacing: '-0.02em' }}>
-              주문부터 출하까지,
+              키보드 조립
               <br />
-              키보드 생산을 한눈에.
+              생산·재고 관리
             </Typography>
             <Typography color="text.secondary" sx={{ fontSize: { xs: 14, md: 16 }, fontWeight: 600, whiteSpace: 'nowrap' }}>
               {FLOW.map((s, i) => (
@@ -86,7 +86,7 @@ export default function LoginPage() {
         <Box>
           <Card sx={{ boxShadow: '0 20px 50px rgba(30,63,184,0.10)' }}>
             <CardContent sx={{ p: 4 }}>
-              <Typography variant="h6" sx={{ mb: 2.5 }}>어떤 역할로 볼까요?</Typography>
+              <Typography variant="h6" sx={{ mb: 2.5 }}>데모 계정 로그인</Typography>
               {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
               <Stack spacing={1.2}>
                 {DEMO.map((d) => (

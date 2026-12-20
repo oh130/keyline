@@ -50,7 +50,7 @@ export default function UsersPage() {
     <>
       <PageHeader
         title="사용자"
-        description="역할에 따라 볼 수 있는 메뉴와 할 수 있는 작업이 달라집니다. 계정은 지우지 않고 비활성화합니다(이력 보존)."
+        description="역할별 메뉴·권한 구분. 계정은 삭제 대신 비활성화(이력 보존)."
         actions={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setEditing('new')}>사용자 등록</Button>}
       />
       <Card>

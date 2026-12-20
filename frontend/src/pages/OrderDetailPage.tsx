@@ -136,7 +136,7 @@ export default function OrderDetailPage() {
                 <Grid size={{ xs: 12, lg: 5 }}>
                   <SectionCard
                     title={`계획되지 않은 수량 ${data.unplannedQty}대`}
-                    subtitle="작업 지시를 만들어야 생산에 들어갑니다."
+                    subtitle="작업 지시 생성 필요"
                     action={<Button size="small" variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setWoOpen(true)}>작업 지시</Button>}
                   >
                     {data.unplannedMaterials && <MaterialCheck check={data.unplannedMaterials} compact />}
@@ -144,7 +144,7 @@ export default function OrderDetailPage() {
                 </Grid>
               )}
               <Grid size={12}>
-                <SectionCard title={`유닛 (${data.units.length})`} subtitle="시리얼을 누르면 사용된 부품 로트까지 추적합니다." noPadding>
+                <SectionCard title={`유닛 (${data.units.length})`} subtitle="시리얼 클릭 시 부품 로트 조회" noPadding>
                   <Box sx={{ overflowX: 'auto' }}><UnitTable units={data.units} showWo /></Box>
                 </SectionCard>
               </Grid>
