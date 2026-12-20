@@ -17,10 +17,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.keyline.common.TimeProvider;
+import com.keyline.equipment.EquipmentRepository;
 import com.keyline.inventory.Lot;
 import com.keyline.inventory.StockQueryService;
 import com.keyline.inventory.StockQueryService.StockRow;
 import com.keyline.inventory.StockQueryService.StockState;
+import com.keyline.masterdata.RoutingStep;
+import com.keyline.masterdata.RoutingStepRepository;
+import com.keyline.masterdata.StepType;
 import com.keyline.order.OrderStatus;
 import com.keyline.order.SalesOrder;
 import com.keyline.order.SalesOrderRepository;
@@ -52,10 +56,14 @@ public class DashboardService {
 	private final UnitMaterialRepository unitMaterials;
 	private final StockQueryService stockQuery;
 	private final TimeProvider time;
+	private final RoutingStepRepository routingSteps;
+	private final EquipmentRepository equipments;
 
 	public DashboardService(SalesOrderRepository orders, WorkOrderRepository workOrders, UnitRepository units,
 			InspectionRepository inspections, UnitMaterialRepository unitMaterials, StockQueryService stockQuery,
-			TimeProvider time) {
+			TimeProvider time, RoutingStepRepository routingSteps, EquipmentRepository equipments) {
+		this.routingSteps = routingSteps;
+		this.equipments = equipments;
 		this.orders = orders;
 		this.workOrders = workOrders;
 		this.units = units;
@@ -68,8 +76,13 @@ public class DashboardService {
 	// ================= 대시보드 =================
 
 	public record Kpis(int openOrders, int readyToShip, int activeWorkOrders, int draftWorkOrders,
-			int awaitingInspection, int awaitingPack, int failedUnits, int lowStockParts, int shortParts,
+			int wipUnits, int failedUnits, int downEquipment, int lowStockParts, int shortParts,
 			double firstPassYield, int shippedUnits30d, int overdueOrders) {
+	}
+
+	/** 공정별 재공(WIP): 지금 어느 공정 앞에 몇 대가 쌓여 있는가. 병목을 찾는 가장 기본적인 지표 */
+	public record WipStep(String stepName, StepType stepType, String equipmentCode, String equipmentName,
+			boolean equipmentDown, int waiting, int failed) {
 	}
 
 	public record DailyPoint(LocalDate date, int assembled, int passed, int failed, int packed, int shipped) {
@@ -81,7 +94,7 @@ public class DashboardService {
 
 	public record Dashboard(Kpis kpis, List<DailyPoint> daily, Map<OrderStatus, Long> orderPipeline,
 			Map<WorkOrderStatus, Long> workOrderPipeline, List<StockRow> stockAlerts, List<DueOrder> dueSoon,
-			List<ParetoItem> pareto) {
+			List<ParetoItem> pareto, List<WipStep> wip) {
 	}
 
 	public Dashboard dashboard() {
@@ -126,9 +139,9 @@ public class DashboardService {
 				orderPipeline.get(OrderStatus.READY).intValue(),
 				(int) (woPipeline.get(WorkOrderStatus.RELEASED) + woPipeline.get(WorkOrderStatus.IN_PROGRESS)),
 				woPipeline.get(WorkOrderStatus.DRAFT).intValue(),
-				unitCounts.getOrDefault(UnitStatus.ASSEMBLED, 0L).intValue(),
-				unitCounts.getOrDefault(UnitStatus.PASSED, 0L).intValue(),
+				unitCounts.getOrDefault(UnitStatus.IN_PROCESS, 0L).intValue(),
 				unitCounts.getOrDefault(UnitStatus.FAILED, 0L).intValue(),
+				(int) equipments.findAll().stream().filter(e -> e.isActive() && e.isDown()).count(),
 				(int) stock.stream().filter(s -> s.active() && s.state() == StockState.LOW).count(),
 				(int) stock.stream().filter(s -> s.active() && s.state() == StockState.SHORT).count(),
 				firstPassYield(allInspections, from30),
@@ -142,7 +155,38 @@ public class DashboardService {
 				.toList();
 
 		return new Dashboard(kpis, daily(allUnits, allInspections, today, 14), orderPipeline, woPipeline, alerts,
-				dueSoon, pareto(allInspections, from30));
+				dueSoon, pareto(allInspections, from30), wip(allUnits));
+	}
+
+	private List<WipStep> wip(List<Unit> allUnits) {
+		Map<Long, List<RoutingStep>> routingByProduct = routingSteps.findAllWithRefs().stream()
+				.collect(Collectors.groupingBy(r -> r.getProduct().getId()));
+		// 같은 이름·같은 설비의 공정은 제품이 달라도 한 줄로 묶는다 (예: 기능 검사 @ 키 입력 검사기)
+		Map<String, int[]> counts = new LinkedHashMap<>();
+		Map<String, RoutingStep> sample = new LinkedHashMap<>();
+		routingByProduct.values().stream().flatMap(List::stream)
+				.filter(r -> r.getType() != StepType.ASSEMBLY)
+				.sorted(Comparator.comparingInt(RoutingStep::getSeq))
+				.forEach(r -> {
+					String key = r.getName() + "@" + r.getEquipment().getCode();
+					sample.putIfAbsent(key, r);
+					counts.putIfAbsent(key, new int[2]);
+				});
+		for (Unit u : allUnits) {
+			if (u.getStatus() != UnitStatus.IN_PROCESS && u.getStatus() != UnitStatus.FAILED) {
+				continue;
+			}
+			routingByProduct.getOrDefault(u.getProduct().getId(), List.of()).stream()
+					.filter(r -> r.getSeq() == u.getCurrentSeq()).findFirst()
+					.ifPresent(r -> counts.get(r.getName() + "@" + r.getEquipment().getCode())
+							[u.getStatus() == UnitStatus.FAILED ? 1 : 0]++);
+		}
+		return sample.entrySet().stream().map(e -> {
+			RoutingStep r = e.getValue();
+			int[] c = counts.get(e.getKey());
+			return new WipStep(r.getName(), r.getType(), r.getEquipment().getCode(), r.getEquipment().getName(),
+					r.getEquipment().isDown(), c[0], c[1]);
+		}).toList();
 	}
 
 	private static List<DailyPoint> daily(List<Unit> allUnits, List<Inspection> allInspections, LocalDate today,
@@ -174,17 +218,29 @@ public class DashboardService {
 		}
 	}
 
-	/** 직행률(First Pass Yield): 첫 검사에서 바로 합격한 유닛 비율 */
-	private static double firstPassYield(List<Inspection> all, LocalDateTime from) {
-		Map<Long, Inspection> first = new HashMap<>();
+	/** 유닛별 검사 요약: 처음 검사받은 시각, 한 번이라도 불합격했는지 */
+	private record UnitInspections(Unit unit, LocalDateTime firstAt, boolean everFailed) {
+	}
+
+	private static List<UnitInspections> byUnit(List<Inspection> all) {
+		Map<Long, UnitInspections> m = new LinkedHashMap<>();
 		for (Inspection i : all) {
-			first.putIfAbsent(i.getUnit().getId(), i);
+			m.merge(i.getUnit().getId(), new UnitInspections(i.getUnit(), i.getInspectedAt(), !i.isPassed()),
+					(a, b) -> new UnitInspections(a.unit(), a.firstAt(), a.everFailed() || b.everFailed()));
 		}
-		List<Inspection> recent = first.values().stream().filter(i -> !i.getInspectedAt().isBefore(from)).toList();
+		return new ArrayList<>(m.values());
+	}
+
+	/**
+	 * 직행률(First Pass Yield): 검사 공정을 한 번도 불합격하지 않고 통과한 유닛 비율.
+	 * 라우팅에 검사가 여러 개면(기능 검사 → 외관 검사) 그중 하나라도 불합격하면 직행이 아니다.
+	 */
+	private static double firstPassYield(List<Inspection> all, LocalDateTime from) {
+		List<UnitInspections> recent = byUnit(all).stream().filter(u -> !u.firstAt().isBefore(from)).toList();
 		if (recent.isEmpty()) {
 			return 0;
 		}
-		long passed = recent.stream().filter(Inspection::isPassed).count();
+		long passed = recent.stream().filter(u -> !u.everFailed()).count();
 		return Math.round(passed * 1000.0 / recent.size()) / 10.0;
 	}
 
@@ -207,8 +263,8 @@ public class DashboardService {
 			double firstPassYield) {
 	}
 
-	public record InspectionRow(Long id, String serialNo, String productName, String woNo, boolean passed,
-			DefectType defectType, String note, String inspector, LocalDateTime inspectedAt) {
+	public record InspectionRow(Long id, String serialNo, String productName, String woNo, String stepName,
+			boolean passed, DefectType defectType, String note, String inspector, LocalDateTime inspectedAt) {
 	}
 
 	public record Quality(int days, int inspections, int failures, double firstPassYield, double unitFailRate,
@@ -224,7 +280,8 @@ public class DashboardService {
 		return new Quality(days, recent.size(), failures, firstPassYield(all, from), unitFailRate(all),
 				pareto(all, from), suspectLots(all), byProduct(all, from),
 				recent.stream().limit(50).map(i -> new InspectionRow(i.getId(), i.getUnit().getSerialNo(),
-						i.getUnit().getProduct().getName(), i.getUnit().getWorkOrder().getWoNo(), i.isPassed(),
+						i.getUnit().getProduct().getName(), i.getUnit().getWorkOrder().getWoNo(), i.getStepName(),
+						i.isPassed(),
 						i.getDefectType(), i.getNote(), i.getInspector(), i.getInspectedAt())).toList());
 	}
 
@@ -344,20 +401,14 @@ public class DashboardService {
 	}
 
 	private static List<ProductQuality> byProduct(List<Inspection> all, LocalDateTime from) {
-		Map<Long, Inspection> first = new LinkedHashMap<>();
-		for (Inspection i : all) {
-			first.putIfAbsent(i.getUnit().getId(), i);
-		}
-		Map<String, List<Inspection>> byProduct = first.values().stream()
-				.filter(i -> !i.getInspectedAt().isBefore(from))
-				.collect(Collectors.groupingBy(i -> i.getUnit().getProduct().getCode()));
-		Map<String, String> names = first.values().stream()
-				.collect(Collectors.toMap(i -> i.getUnit().getProduct().getCode(),
-						i -> i.getUnit().getProduct().getName(), (a, b) -> a));
+		Map<String, List<UnitInspections>> byProduct = byUnit(all).stream()
+				.filter(u -> !u.firstAt().isBefore(from))
+				.collect(Collectors.groupingBy(u -> u.unit().getProduct().getCode()));
 		return byProduct.entrySet().stream().map(e -> {
 			int n = e.getValue().size();
-			int fp = (int) e.getValue().stream().filter(Inspection::isPassed).count();
-			return new ProductQuality(e.getKey(), names.get(e.getKey()), n, fp, Math.round(fp * 1000.0 / n) / 10.0);
+			int fp = (int) e.getValue().stream().filter(u -> !u.everFailed()).count();
+			String name = e.getValue().get(0).unit().getProduct().getName();
+			return new ProductQuality(e.getKey(), name, n, fp, Math.round(fp * 1000.0 / n) / 10.0);
 		}).sorted(Comparator.comparing(ProductQuality::productCode)).toList();
 	}
 }

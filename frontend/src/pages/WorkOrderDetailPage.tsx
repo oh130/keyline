@@ -130,8 +130,7 @@ export default function WorkOrderDetailPage() {
                     </Box>
                     <Stack direction="row" spacing={3} sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1 }}>
                       <Stat label="조립" value={w.progress.built} />
-                      <Stat label="검사 대기" value={w.progress.awaitingInspection} />
-                      <Stat label="포장 대기" value={w.progress.passed} />
+                      <Stat label="공정 중" value={w.progress.inProcess} />
                       <Stat label="불합격" value={w.progress.failed} color="error.main" />
                       <Stat label="포장 완료" value={w.progress.done} color="success.main" />
                       <Stat label="폐기" value={w.progress.scrapped} />
@@ -143,19 +142,24 @@ export default function WorkOrderDetailPage() {
               <Grid size={{ xs: 12, md: 4 }}>
                 <Card sx={{ height: '100%', bgcolor: open ? 'primary.main' : undefined, color: open ? '#fff' : undefined }}>
                   <CardContent sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                    <Typography fontWeight={800} fontSize={18}>조립</Typography>
+                    <Typography fontWeight={800} fontSize={18}>
+                      {data.firstStep ? `${data.firstStep.name} · ${data.firstStep.equipmentCode}` : '조립'}
+                    </Typography>
                     {open ? (
                       <>
                         <Typography sx={{ opacity: 0.85, mt: 0.5 }}>
                           남은 수량 <b>{data.remainingToBuild}</b>대. 한 대를 조립 완료로 기록하면 시리얼이 붙고 BOM만큼 부품이 오래된 로트부터 차감됩니다.
                         </Typography>
                         <Box sx={{ flex: 1 }} />
+                        {data.firstStep?.equipmentDown && (
+                          <Alert severity="error" sx={{ mt: 2 }}>{data.firstStep.equipmentName}이(가) 멈춰 있어 조립을 기록할 수 없습니다.</Alert>
+                        )}
                         {lastSerial && <Typography sx={{ mt: 2, opacity: 0.9 }}>방금 조립: <Code strong>{lastSerial}</Code></Typography>}
                         <Button
                           variant="contained" size="large" color="inherit"
                           startIcon={assemble.isPending ? <CircularProgress size={18} /> : <BuildRoundedIcon />}
                           sx={{ mt: 2, color: 'primary.main', bgcolor: '#fff', '&:hover': { bgcolor: '#F1F4FF' } }}
-                          disabled={assemble.isPending || data.remainingToBuild <= 0}
+                          disabled={assemble.isPending || data.remainingToBuild <= 0 || !!data.firstStep?.equipmentDown}
                           onClick={doAssemble}
                         >
                           {data.remainingToBuild > 0 ? '1대 조립 완료' : '모두 조립함'}

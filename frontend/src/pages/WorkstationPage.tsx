@@ -9,22 +9,35 @@ import BuildRoundedIcon from '@mui/icons-material/BuildRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
 import ReportProblemRoundedIcon from '@mui/icons-material/ReportProblemRounded';
+import SettingsSuggestRoundedIcon from '@mui/icons-material/SettingsSuggestRounded';
 import { errorMessage } from '../api/client';
 import { useAssemble, useUnit, useUnitAction, useUnitQueue, useWorkOrders } from '../api/hooks';
-import type { Unit, UnitStatus, WorkOrderSummary } from '../api/types';
+import type { Unit, WorkOrderSummary } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { Code, EmptyState, PageHeader, ProgressBar, StatusChip } from '../components/common';
 import { FailedUnitDialog, InspectDialog } from '../components/UnitActionDialog';
 import { useNotify } from '../components/Notify';
 import { DEFECT, UNIT_STATUS } from '../labels';
+import { RouteSteps } from '../components/RouteSteps';
 import { fmtRelative } from '../format';
 
-type QueueKey = 'ASSEMBLED' | 'PASSED' | 'FAILED';
+/**
+ * 대기열은 유닛의 "지금 공정" 종류로 나눈다. 같은 '검사'라도 제품마다 공정 이름(기능 검사, 외관 검사)이 달라서
+ * 목록 한 줄마다 공정 이름과 설비를 같이 보여준다.
+ */
+type QueueKey = 'PROCESS' | 'INSPECTION' | 'PACKING' | 'FAILED';
 const QUEUES: { key: QueueKey; label: string; icon: JSX.Element; action: string }[] = [
-  { key: 'ASSEMBLED', label: '검사 대기', icon: <FactCheckRoundedIcon fontSize="small" />, action: '검사' },
-  { key: 'PASSED', label: '포장 대기', icon: <Inventory2RoundedIcon fontSize="small" />, action: '포장' },
+  { key: 'PROCESS', label: '작업', icon: <SettingsSuggestRoundedIcon fontSize="small" />, action: '완료' },
+  { key: 'INSPECTION', label: '검사', icon: <FactCheckRoundedIcon fontSize="small" />, action: '검사' },
+  { key: 'PACKING', label: '포장', icon: <Inventory2RoundedIcon fontSize="small" />, action: '포장' },
   { key: 'FAILED', label: '불합격', icon: <ReportProblemRoundedIcon fontSize="small" />, action: '처리' },
 ];
+
+function queueOf(u: Unit): QueueKey | null {
+  if (u.status === 'FAILED') return 'FAILED';
+  const t = u.currentStep?.type;
+  return t === 'PROCESS' || t === 'INSPECTION' || t === 'PACKING' ? t : null;
+}
 
 /**
  * 작업대: 작업자가 하루 종일 띄워 두는 화면.
@@ -41,8 +54,8 @@ export default function WorkstationPage() {
   const [serial, setSerial] = useState<string | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
   const scanned = useUnit(serial);
-  const [queue, setQueue] = useState<QueueKey>('ASSEMBLED');
-  const queues = useUnitQueue(['ASSEMBLED', 'PASSED', 'FAILED']);
+  const [queue, setQueue] = useState<QueueKey>('INSPECTION');
+  const queues = useUnitQueue(['IN_PROCESS', 'FAILED']);
   const { data: wos = [] } = useWorkOrders();
   const unitAction = useUnitAction();
   const assemble = useAssemble();
@@ -50,8 +63,8 @@ export default function WorkstationPage() {
   const [handlingFailed, setHandlingFailed] = useState<Unit | null>(null);
 
   const grouped = useMemo(() => {
-    const g: Record<QueueKey, Unit[]> = { ASSEMBLED: [], PASSED: [], FAILED: [] };
-    (queues.data ?? []).forEach((u) => (u.status in g ? g[u.status as QueueKey].push(u) : null));
+    const g: Record<QueueKey, Unit[]> = { PROCESS: [], INSPECTION: [], PACKING: [], FAILED: [] };
+    (queues.data ?? []).forEach((u) => { const k = queueOf(u); if (k) g[k].push(u); });
     return g;
   }, [queues.data]);
 
@@ -59,24 +72,29 @@ export default function WorkstationPage() {
 
   const refocus = () => setTimeout(() => scanRef.current?.focus(), 50);
 
-  const pack = async (u: Unit) => {
+  // 작업·포장은 누르면 바로 기록, 검사는 결과 입력 창, 불합격은 재작업/폐기 창
+  const finish = async (u: Unit, kind: 'process' | 'pack') => {
     try {
-      await unitAction.mutateAsync({ serial: u.serialNo, action: { kind: 'pack' } });
-      notify.success(`${u.serialNo} 포장 완료.`);
+      const after = await unitAction.mutateAsync({ serial: u.serialNo, action: { kind } });
+      notify.success(kind === 'pack'
+        ? `${u.serialNo} 포장 완료.`
+        : `${u.serialNo} ${u.currentStep?.name} 완료. 다음: ${after.currentStep?.name ?? '-'}`);
       refocus();
     } catch (e) { notify.error(e); }
   };
 
   const act = (u: Unit) => {
-    if (u.status === 'ASSEMBLED') setInspecting(u);
-    else if (u.status === 'PASSED') pack(u);
-    else if (u.status === 'FAILED') setHandlingFailed(u);
+    if (u.status === 'FAILED') return setHandlingFailed(u);
+    const t = u.currentStep?.type;
+    if (t === 'INSPECTION') setInspecting(u);
+    else if (t === 'PROCESS') finish(u, 'process');
+    else if (t === 'PACKING') finish(u, 'pack');
   };
 
   const doAssemble = async (w: WorkOrderSummary) => {
     try {
       const u = await assemble.mutateAsync(w.id);
-      notify.success(`${u.serialNo} 조립 완료. 검사 대기열에 올렸습니다.`);
+      notify.success(`${u.serialNo} 조립 완료. 다음: ${u.currentStep?.name ?? '-'}`);
       setSerial(u.serialNo);
       setScan(u.serialNo);
     } catch (e) { notify.error(e); }
@@ -179,10 +197,21 @@ export default function WorkstationPage() {
                 <EmptyState title="대기 중인 유닛이 없습니다." />
               ) : (
                 <List disablePadding>
-                  {grouped[queue].map((u) => (
-                    <ListItemButton key={u.id} onClick={() => act(u)} divider sx={{ py: 1.2 }}>
+                  {grouped[queue].map((u) => {
+                    const down = u.status !== 'FAILED' && !!u.currentStep?.equipmentDown;
+                    return (
+                    <ListItemButton key={u.id} onClick={() => act(u)} disabled={down} divider sx={{ py: 1.2 }}>
                       <ListItemText
-                        primary={<Code strong>{u.serialNo}</Code>}
+                        primary={
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                            <Code strong>{u.serialNo}</Code>
+                            {u.currentStep && (
+                              <Typography variant="caption" color={down ? 'error' : 'text.secondary'} fontWeight={700}>
+                                {u.currentStep.name} · {u.currentStep.equipmentCode}{down ? ' 정지' : ''}
+                              </Typography>
+                            )}
+                          </Stack>
+                        }
                         secondary={
                           <>
                             {u.product.name} · {u.woNo} · {fmtRelative(u.assembledAt)}
@@ -192,7 +221,8 @@ export default function WorkstationPage() {
                       />
                       <Button size="small" variant="outlined" sx={{ ml: 1, flexShrink: 0 }}>{QUEUES.find((q) => q.key === queue)!.action}</Button>
                     </ListItemButton>
-                  ))}
+                    );
+                  })}
                 </List>
               )}
             </Box>
@@ -206,16 +236,20 @@ export default function WorkstationPage() {
   );
 }
 
-const NEXT: Partial<Record<UnitStatus, { text: string; color: 'primary' | 'success' | 'error' }>> = {
-  ASSEMBLED: { text: '검사 결과 입력', color: 'primary' },
-  PASSED: { text: '포장 완료', color: 'success' },
-  FAILED: { text: '재작업 / 폐기', color: 'error' },
-};
+function nextAction(u: Unit): { text: string; color: 'primary' | 'success' | 'error' } | null {
+  if (u.status === 'FAILED') return { text: '재작업 / 폐기', color: 'error' };
+  const step = u.currentStep;
+  if (!step) return null;
+  if (step.type === 'INSPECTION') return { text: `${step.name} 결과 입력`, color: 'primary' };
+  if (step.type === 'PACKING') return { text: '포장 완료', color: 'success' };
+  return { text: `${step.name} 완료`, color: 'primary' };
+}
 
 function ScannedUnit({ u, onAct, busy, onTrace }: { u: Unit; onAct: (u: Unit) => void; busy: boolean; onTrace: () => void }) {
-  const next = NEXT[u.status];
+  const next = nextAction(u);
+  const down = u.status !== 'FAILED' && !!u.currentStep?.equipmentDown;
   return (
-    <Box sx={{ p: 2.5, borderRadius: 3, border: 2, borderColor: next ? `${next.color}.main` : 'divider', bgcolor: '#FAFBFE' }}>
+    <Box sx={{ p: 2.5, borderRadius: 3, border: 2, borderColor: down ? 'error.main' : next ? `${next.color}.main` : 'divider', bgcolor: '#FAFBFE' }}>
       <Stack direction={{ xs: 'column', xl: 'row' }} spacing={2} sx={{ alignItems: { xl: 'center' }, justifyContent: 'space-between' }}>
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -234,12 +268,19 @@ function ScannedUnit({ u, onAct, busy, onTrace }: { u: Unit; onAct: (u: Unit) =>
         <Stack direction="row" spacing={1} sx={{ flexShrink: 0, justifyContent: 'flex-end', '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
           <Button onClick={onTrace} color="inherit">부품 추적</Button>
           {next ? (
-            <Button variant="contained" size="large" color={next.color} onClick={() => onAct(u)} disabled={busy}>{next.text}</Button>
+            <Button variant="contained" size="large" color={down ? 'error' : next.color} onClick={() => onAct(u)} disabled={busy || down}>
+              {down ? `${u.currentStep!.equipmentCode} 정지 중` : next.text}
+            </Button>
           ) : (
             <Typography color="text.secondary" sx={{ alignSelf: 'center' }}>더 할 공정이 없습니다.</Typography>
           )}
         </Stack>
       </Stack>
+      {u.route.length > 0 && (
+        <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
+          <RouteSteps route={u.route} failed={u.status === 'FAILED'} />
+        </Box>
+      )}
     </Box>
   );
 }

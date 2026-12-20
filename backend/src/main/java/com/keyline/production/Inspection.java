@@ -44,17 +44,26 @@ public class Inspection {
 	@Column(nullable = false)
 	private LocalDateTime inspectedAt;
 
+	/** 어느 검사 공정에서 나온 결과인지 (라우팅에 검사가 여러 개일 수 있다) */
+	@Column(length = 40)
+	private String stepName;
+
 	protected Inspection() {
 	}
 
-	public Inspection(Unit unit, boolean passed, DefectType defectType, String note, String inspector,
-			LocalDateTime inspectedAt) {
+	public Inspection(Unit unit, String stepName, boolean passed, DefectType defectType, String note,
+			String inspector, LocalDateTime inspectedAt) {
 		this.unit = unit;
+		this.stepName = stepName;
 		this.passed = passed;
 		this.defectType = defectType;
 		this.note = note;
 		this.inspector = inspector;
 		this.inspectedAt = inspectedAt;
+	}
+
+	public String getStepName() {
+		return stepName;
 	}
 
 	public Long getId() {

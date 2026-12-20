@@ -33,7 +33,23 @@ public final class MasterDataDtos {
 	}
 
 	public record ProductDto(Long id, String code, String name, String description, int price, boolean active,
-			int bomLineCount, int materialCost) {
+			int bomLineCount, int materialCost, int routingStepCount) {
+	}
+
+	public record RoutingStepDto(Long id, int seq, String name, StepType type, Long equipmentId, String equipmentCode,
+			String equipmentName, int standardSeconds) {
+		public static RoutingStepDto of(RoutingStep r) {
+			return new RoutingStepDto(r.getId(), r.getSeq(), r.getName(), r.getType(), r.getEquipment().getId(),
+					r.getEquipment().getCode(), r.getEquipment().getName(), r.getStandardSeconds());
+		}
+	}
+
+	/** 라우팅 한 줄 요청. 순번(seq)은 보낸 순서대로 서버가 10, 20, 30 …으로 매긴다. */
+	public record RoutingStepRequest(@NotBlank @Size(max = 40) String name, @NotNull StepType type,
+			@NotNull Long equipmentId, @Min(1) @jakarta.validation.constraints.Max(86400) int standardSeconds) {
+	}
+
+	public record RoutingUpdateRequest(@NotNull @Valid List<RoutingStepRequest> steps) {
 	}
 
 	public record BomLineDto(Long partId, String partCode, String partName, PartCategory category, String unit,
@@ -45,7 +61,8 @@ public final class MasterDataDtos {
 		}
 	}
 
-	public record ProductDetailDto(ProductDto product, List<BomLineDto> bom, boolean bomLocked) {
+	public record ProductDetailDto(ProductDto product, List<BomLineDto> bom, boolean bomLocked,
+			List<RoutingStepDto> routing, boolean routingLocked) {
 	}
 
 	public record ProductRequest(

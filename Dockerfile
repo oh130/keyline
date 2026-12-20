@@ -27,6 +27,8 @@ WORKDIR /app
 COPY --from=backend /app/backend/build/libs/*.jar app.jar
 # Render 같은 PaaS는 PORT 환경 변수로 포트를 알려준다 (application.properties에서 server.port=${PORT:8080})
 ENV PORT=8080
+# 서버 시각을 한국 시간으로 (Render 서버는 UTC라서, 안 맞추면 기록 시각과 OEE의 근무 시간 계산이 9시간 어긋난다)
+ENV TZ=Asia/Seoul
 EXPOSE 8080
 # 무료 플랜 메모리(512MB)에 맞춰 힙을 컨테이너 메모리 비율로 제한
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=70", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=70", "-Duser.timezone=Asia/Seoul", "-jar", "app.jar"]

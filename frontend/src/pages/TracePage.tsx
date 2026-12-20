@@ -13,6 +13,7 @@ import type { Lot, LotTrace, SearchHit, UnitStatus, UnitTrace } from '../api/typ
 import { useAuth } from '../auth/AuthContext';
 import { Code, EmptyState, Loading, PageHeader, SectionCard, StatusChip } from '../components/common';
 import { DEFECT, LOT_STATUS, PART_CATEGORY, UNIT_STATUS } from '../labels';
+import { RouteSteps } from '../components/RouteSteps';
 import { fmtDate, fmtDateTime } from '../format';
 import { LotActionDialog } from './InventoryPage';
 
@@ -126,6 +127,11 @@ function UnitTraceView({ t }: { t: UnitTrace }) {
                 ) : <Typography color="text.secondary">재고 생산 (주문 없음)</Typography>}
               </Box>
             </Stack>
+            {u.route.length > 0 && (
+              <Box sx={{ mt: 2 }}>
+                <RouteSteps route={u.route} failed={u.status === 'FAILED'} />
+              </Box>
+            )}
             {held.length > 0 && (
               <Alert severity="error" icon={<WarningAmberRoundedIcon />} sx={{ mt: 2 }}>
                 이 제품에 격리된 로트 {held.length}개가 들어갔습니다: {held.map((m) => m.lotNo).join(', ')}
@@ -175,15 +181,22 @@ function UnitTraceView({ t }: { t: UnitTrace }) {
         </SectionCard>
       </Grid>
       <Grid size={{ xs: 12, lg: 4 }}>
-        <SectionCard title="공정 이력">
+        <SectionCard title="공정 이력" subtitle="공정마다 언제, 어느 설비에서, 누가 했는지">
           <Timeline items={[
-            { at: u.assembledAt, title: '조립 완료', by: u.assembledBy, color: 'primary.main' },
-            ...[...t.inspections].reverse().map((i) => ({
-              at: i.inspectedAt, by: i.inspector, color: i.passed ? 'success.main' : 'error.main',
-              title: i.passed ? '검사 합격' : `검사 불합격 · ${i.defectType ? DEFECT[i.defectType].label : ''}`,
-              note: i.note,
-            })),
-            ...(u.packedAt ? [{ at: u.packedAt, title: '포장 완료', by: u.packedBy ?? '', color: 'warning.main' }] : []),
+            ...t.operations.map((o) => {
+              const insp = o.stepType === 'INSPECTION'
+                ? t.inspections.find((i) => i.inspectedAt === o.completedAt && i.stepName === o.stepName)
+                : undefined;
+              const failed = !o.ok;
+              return {
+                at: o.completedAt, by: `${o.operator} · ${o.equipmentCode}`,
+                color: failed ? 'error.main' : o.stepType === 'PACKING' ? 'warning.main' : o.stepType === 'INSPECTION' ? 'success.main' : 'primary.main',
+                title: o.stepType === 'INSPECTION'
+                  ? `${o.stepName} ${failed ? `불합격${insp?.defectType ? ` · ${DEFECT[insp.defectType].label}` : ''}` : '합격'}`
+                  : `${o.stepName} 완료`,
+                note: insp?.note,
+              };
+            }),
             ...(u.shippedAt ? [{ at: u.shippedAt, title: '출하', by: '', color: 'success.main' }] : []),
           ].sort((a, b) => a.at.localeCompare(b.at))} />
         </SectionCard>
@@ -222,7 +235,7 @@ function LotView({ lotNo }: { lotNo: string }) {
   return <LotTraceView t={data} />;
 }
 
-const STATUS_ORDER: UnitStatus[] = ['ASSEMBLED', 'PASSED', 'FAILED', 'PACKED', 'SHIPPED', 'SCRAPPED'];
+const STATUS_ORDER: UnitStatus[] = ['IN_PROCESS', 'FAILED', 'PACKED', 'SHIPPED', 'SCRAPPED'];
 
 function LotTraceView({ t }: { t: LotTrace }) {
   const { hasRole } = useAuth();

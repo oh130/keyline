@@ -19,6 +19,7 @@ import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
+import PrecisionManufacturingRoundedIcon from '@mui/icons-material/PrecisionManufacturingRounded';
 import { useAuth } from '../auth/AuthContext';
 import { useDashboard, useTraceSearch } from '../api/hooks';
 import type { Role, SearchHit } from '../api/types';
@@ -32,7 +33,7 @@ interface NavItem {
   label: string;
   icon: ReactElement;
   roles?: Role[];
-  badge?: 'workstation' | 'orders';
+  badge?: 'workstation' | 'orders' | 'equipment';
 }
 
 const SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -49,6 +50,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
       { to: '/orders', label: '판매 주문', icon: <ReceiptLongRoundedIcon />, roles: ['ADMIN', 'MANAGER'], badge: 'orders' },
       { to: '/work-orders', label: '작업 지시', icon: <AssignmentRoundedIcon /> },
       { to: '/workstation', label: '작업대', icon: <HandymanRoundedIcon />, badge: 'workstation' },
+      { to: '/equipment', label: '설비·가동률', icon: <PrecisionManufacturingRoundedIcon />, badge: 'equipment' },
       { to: '/trace', label: '추적 조회', icon: <AccountTreeRoundedIcon /> },
     ],
   },
@@ -79,7 +81,8 @@ export default function Layout() {
 
   const badgeCount = (b?: NavItem['badge']) => {
     if (!dash || !b) return 0;
-    if (b === 'workstation') return dash.kpis.awaitingInspection + dash.kpis.awaitingPack + dash.kpis.failedUnits;
+    if (b === 'workstation') return dash.kpis.wipUnits + dash.kpis.failedUnits;
+    if (b === 'equipment') return dash.kpis.downEquipment;
     return dash.kpis.readyToShip;
   };
 
@@ -124,7 +127,7 @@ export default function Layout() {
                   >
                     <ListItemIcon sx={{ minWidth: 36 }}>{item.icon}</ListItemIcon>
                     <ListItemText primary={item.label} slotProps={{ primary: { fontWeight: active ? 800 : 600, fontSize: 14 } }} />
-                    {count > 0 && <Chip size="small" label={count} color={item.badge === 'orders' ? 'warning' : 'primary'} sx={{ height: 20, fontSize: 11 }} />}
+                    {count > 0 && <Chip size="small" label={count} color={item.badge === 'orders' ? 'warning' : item.badge === 'equipment' ? 'error' : 'primary'} sx={{ height: 20, fontSize: 11 }} />}
                   </ListItemButton>
                 );
               })}

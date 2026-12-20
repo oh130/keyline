@@ -124,18 +124,18 @@ export function ConfirmDialog({ open, title, message, confirmText = '확인', co
 }
 
 /**
- * 작업 지시 진행 막대: 포장 완료(초록) / 검사·포장 대기(파랑) / 불합격(빨강)을 한 줄에 겹쳐 보여준다.
+ * 작업 지시 진행 막대: 포장 완료(초록) / 공정 중(파랑) / 불합격(빨강)을 한 줄에 겹쳐 보여준다.
  */
 export function ProgressBar({ progress, quantity, height = 8, showText = true }: {
   progress: Progress; quantity: number; height?: number; showText?: boolean;
 }) {
   const pct = (n: number) => Math.min(100, (n / Math.max(quantity, 1)) * 100);
   const done = pct(progress.done);
-  const wip = pct(progress.awaitingInspection + progress.passed);
+  const wip = pct(progress.inProcess);
   const fail = pct(progress.failed);
   return (
     <Tooltip
-      title={`포장 완료 ${progress.done} · 검사 대기 ${progress.awaitingInspection} · 포장 대기 ${progress.passed} · 불합격 ${progress.failed} · 폐기 ${progress.scrapped}`}
+      title={`포장 완료 ${progress.done} · 공정 중 ${progress.inProcess} · 불합격 ${progress.failed} · 폐기 ${progress.scrapped}`}
     >
       <Box sx={{ width: '100%' }}>
         <Box sx={{ display: 'flex', height, borderRadius: height, overflow: 'hidden', bgcolor: '#EBEEF5' }}>

@@ -17,6 +17,7 @@ export default function UnitTable({ units, showWo, emptyText = '아직 조립된
           <TableCell>시리얼</TableCell>
           {showWo && <TableCell>작업 지시</TableCell>}
           <TableCell>상태</TableCell>
+          <TableCell>현재 공정</TableCell>
           <TableCell>최근 불량</TableCell>
           <TableCell>조립</TableCell>
           <TableCell>포장</TableCell>
@@ -39,6 +40,14 @@ export default function UnitTable({ units, showWo, emptyText = '아직 조립된
               </TableCell>
             )}
             <TableCell><StatusChip value={UNIT_STATUS[u.status]} /></TableCell>
+            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+              {u.currentStep ? (
+                <Typography variant="body2" color={u.currentStep.equipmentDown ? 'error.main' : undefined}>
+                  {u.currentStep.name}
+                  <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>{u.currentStep.equipmentCode}</Typography>
+                </Typography>
+              ) : '-'}
+            </TableCell>
             <TableCell>
               {u.lastDefect ? <Typography variant="body2" color="error.main">{DEFECT[u.lastDefect].label}</Typography> : '-'}
             </TableCell>

@@ -36,7 +36,7 @@ export function InspectDialog({ unit, onClose, onDone }: { unit: Unit | null; on
         serial: unit.serialNo,
         action: { kind: 'inspect', passed: result === 'pass', defectType: result === 'fail' ? defect : null, note },
       });
-      notify.success(result === 'pass' ? `${u.serialNo} 합격. 포장 대기로 넘어갑니다.` : `${u.serialNo} 불합격 기록.`);
+      notify.success(result === 'pass' ? `${u.serialNo} 합격. 다음: ${u.currentStep?.name ?? '-'}` : `${u.serialNo} 불합격 기록.`);
       onDone?.(u);
       onClose();
     } catch (e) { notify.error(e); }
@@ -45,7 +45,7 @@ export function InspectDialog({ unit, onClose, onDone }: { unit: Unit | null; on
   return (
     <Dialog open={!!unit} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>
-        검사 결과 입력
+        {unit?.currentStep?.name ?? '검사'} 결과 입력
         {unit && <Typography color="text.secondary" fontSize={14}><Code strong>{unit.serialNo}</Code> · {unit.product.name}{unit.reworkCount > 0 && ` · 재작업 ${unit.reworkCount}회차`}</Typography>}
       </DialogTitle>
       <DialogContent dividers>
@@ -95,7 +95,7 @@ export function InspectDialog({ unit, onClose, onDone }: { unit: Unit | null; on
   );
 }
 
-/** 불합격 유닛 처리: 재작업(다시 검사 대기로) 또는 폐기(관리자·생산 담당만) */
+/** 불합격 유닛 처리: 재작업(떨어진 검사 공정으로) 또는 폐기(관리자·생산 담당만) */
 export function FailedUnitDialog({ unit, canScrap, onClose }: { unit: Unit | null; canScrap: boolean; onClose: () => void }) {
   const notify = useNotify();
   const action = useUnitAction();
@@ -106,7 +106,7 @@ export function FailedUnitDialog({ unit, canScrap, onClose }: { unit: Unit | nul
     if (!unit) return;
     try {
       await action.mutateAsync({ serial: unit.serialNo, action: { kind, note } });
-      notify.success(kind === 'rework' ? `${unit.serialNo} 재작업 완료. 다시 검사 대기로 돌아갑니다.` : `${unit.serialNo} 폐기 처리.`);
+      notify.success(kind === 'rework' ? `${unit.serialNo} 재작업 완료. 같은 검사를 다시 받습니다.` : `${unit.serialNo} 폐기 처리.`);
       onClose();
     } catch (e) { notify.error(e); }
   };
@@ -122,7 +122,7 @@ export function FailedUnitDialog({ unit, canScrap, onClose }: { unit: Unit | nul
               {unit.lastInspectionNote && <> — {unit.lastInspectionNote}</>}
             </Alert>
             <Typography variant="body2" color="text.secondary">
-              <b>재작업</b>: 고친 뒤 다시 검사 대기로 보냅니다. 사용한 부품 로트 기록은 그대로 남습니다.<br />
+              <b>재작업</b>: 고친 뒤 떨어진 검사 공정으로 되돌립니다. 사용한 부품 로트 기록은 그대로 남습니다.<br />
               <b>폐기</b>: 수리가 불가능하면 폐기합니다. 같은 작업 지시에서 한 대를 다시 조립할 수 있게 됩니다.
             </Typography>
             <TextField label="조치 내용" value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={2} />

@@ -209,6 +209,7 @@ export default function QualityPage() {
                           <TableCell>일시</TableCell>
                           <TableCell>시리얼</TableCell>
                           <TableCell>제품</TableCell>
+                          <TableCell>검사 공정</TableCell>
                           <TableCell>결과</TableCell>
                           <TableCell>불량 유형</TableCell>
                           <TableCell>메모</TableCell>
@@ -223,6 +224,7 @@ export default function QualityPage() {
                               <Link component={RouterLink} to={`/trace?serial=${encodeURIComponent(r.serialNo)}`} underline="hover"><Code>{r.serialNo}</Code></Link>
                             </TableCell>
                             <TableCell>{r.productName}</TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>{r.stepName}</TableCell>
                             <TableCell>
                               <Chip size="small" label={r.passed ? '합격' : '불합격'} color={r.passed ? 'success' : 'error'} variant={r.passed ? 'outlined' : 'filled'} />
                             </TableCell>

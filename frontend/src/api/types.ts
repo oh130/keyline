@@ -51,6 +51,7 @@ export interface Product {
   active: boolean;
   bomLineCount: number;
   materialCost: number;
+  routingStepCount: number;
 }
 
 export interface BomLine {
@@ -63,10 +64,98 @@ export interface BomLine {
   unitCost: number;
 }
 
+// ---------- 라우팅 / 설비 ----------
+
+export type StepType = 'ASSEMBLY' | 'PROCESS' | 'INSPECTION' | 'PACKING';
+
+export interface RoutingStep {
+  id: number;
+  seq: number;
+  name: string;
+  type: StepType;
+  equipmentId: number;
+  equipmentCode: string;
+  equipmentName: string;
+  standardSeconds: number;
+}
+
 export interface ProductDetail {
   product: Product;
   bom: BomLine[];
   bomLocked: boolean;
+  routing: RoutingStep[];
+  routingLocked: boolean;
+}
+
+export type EquipmentStatus = 'RUNNING' | 'DOWN';
+export type DowntimeReason = 'BREAKDOWN' | 'SETUP' | 'MATERIAL' | 'MAINTENANCE' | 'OTHER';
+
+export interface Equipment {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  status: EquipmentStatus;
+  active: boolean;
+  downtime: { id: number; reason: DowntimeReason; note: string | null; startedAt: string; reportedBy: string } | null;
+}
+
+export interface Downtime {
+  id: number;
+  equipmentId: number;
+  equipmentCode: string;
+  equipmentName: string;
+  reason: DowntimeReason;
+  note: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  minutes: number;
+  reportedBy: string;
+  resolvedBy: string | null;
+}
+
+/** 비율은 % (0~100), 계산할 수 없으면 null */
+export interface OeeDay {
+  date: string;
+  oee: number | null;
+  availability: number | null;
+  performance: number | null;
+  quality: number | null;
+  count: number;
+  downMinutes: number;
+}
+
+export interface TimeBreakdown {
+  plannedMinutes: number;
+  downMinutes: number;
+  speedLossMinutes: number;
+  qualityLossMinutes: number;
+  fullyProductiveMinutes: number;
+}
+
+export interface EquipmentOee {
+  equipmentId: number;
+  code: string;
+  name: string;
+  status: EquipmentStatus;
+  oee: number | null;
+  availability: number | null;
+  performance: number | null;
+  quality: number | null;
+  count: number;
+  good: number;
+  plannedDays: number;
+  time: TimeBreakdown;
+  downtimeByReason: Partial<Record<DowntimeReason, number>>;
+  daily: OeeDay[];
+}
+
+export interface OeeReport {
+  days: number;
+  shiftStart: string;
+  shiftEnd: string;
+  averageOee: number | null;
+  equipment: EquipmentOee[];
 }
 
 export interface ProductRef {
@@ -154,7 +243,7 @@ export interface CheckResult {
 
 export type OrderStatus = 'RECEIVED' | 'IN_PRODUCTION' | 'READY' | 'SHIPPED' | 'CANCELLED';
 export type WorkOrderStatus = 'DRAFT' | 'RELEASED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-export type UnitStatus = 'ASSEMBLED' | 'PASSED' | 'FAILED' | 'PACKED' | 'SHIPPED' | 'SCRAPPED';
+export type UnitStatus = 'IN_PROCESS' | 'FAILED' | 'PACKED' | 'SHIPPED' | 'SCRAPPED';
 export type DefectType =
   | 'SWITCH_CHATTER' | 'KEY_DEAD' | 'SOLDER_DEFECT' | 'LED_FAIL' | 'STAB_RATTLE' | 'USB_FAIL' | 'COSMETIC' | 'OTHER';
 
@@ -177,8 +266,7 @@ export interface OrderSummary {
 
 export interface Progress {
   built: number;
-  awaitingInspection: number;
-  passed: number;
+  inProcess: number;
   failed: number;
   done: number;
   shipped: number;
@@ -220,12 +308,30 @@ export interface Unit {
   reworkCount: number;
   lastDefect: DefectType | null;
   lastInspectionNote: string | null;
+  /** 지금 해야 할 공정. 포장까지 끝났거나 불합격·폐기면 null */
+  currentStep: RouteStep | null;
+  route: RouteStep[];
+}
+
+export type StepState = 'DONE' | 'CURRENT' | 'TODO';
+
+export interface RouteStep {
+  seq: number;
+  name: string;
+  type: StepType;
+  equipmentId: number;
+  equipmentCode: string;
+  equipmentName: string;
+  equipmentDown: boolean;
+  standardSeconds: number;
+  state: StepState;
 }
 
 export interface WorkOrderDetail {
   workOrder: WorkOrderSummary;
   materials: CheckResult;
   remainingToBuild: number;
+  firstStep: RouteStep | null;
   units: Unit[];
 }
 
@@ -239,6 +345,7 @@ export interface OrderDetail {
 
 export interface Inspection {
   id: number;
+  stepName: string;
   passed: boolean;
   defectType: DefectType | null;
   note: string | null;
@@ -275,6 +382,19 @@ export interface UnitTrace {
   order: OrderRef | null;
   materials: MaterialTrace[];
   inspections: Inspection[];
+  operations: Operation[];
+}
+
+export interface Operation {
+  id: number;
+  seq: number;
+  stepName: string;
+  stepType: StepType;
+  equipmentCode: string;
+  equipmentName: string;
+  ok: boolean;
+  operator: string;
+  completedAt: string;
 }
 
 export interface AffectedUnit {
@@ -314,9 +434,9 @@ export interface Kpis {
   readyToShip: number;
   activeWorkOrders: number;
   draftWorkOrders: number;
-  awaitingInspection: number;
-  awaitingPack: number;
+  wipUnits: number;
   failedUnits: number;
+  downEquipment: number;
   lowStockParts: number;
   shortParts: number;
   firstPassYield: number;
@@ -358,6 +478,17 @@ export interface Dashboard {
   stockAlerts: StockRow[];
   dueSoon: DueOrder[];
   pareto: ParetoItem[];
+  wip: WipStep[];
+}
+
+export interface WipStep {
+  stepName: string;
+  stepType: StepType;
+  equipmentCode: string;
+  equipmentName: string;
+  equipmentDown: boolean;
+  waiting: number;
+  failed: number;
 }
 
 export interface LotQuality {
@@ -391,6 +522,7 @@ export interface InspectionRow {
   serialNo: string;
   productName: string;
   woNo: string;
+  stepName: string;
   passed: boolean;
   defectType: DefectType | null;
   note: string | null;

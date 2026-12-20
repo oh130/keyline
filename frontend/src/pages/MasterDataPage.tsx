@@ -10,15 +10,21 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
-import { useParts, useProduct, useProducts, useSaveBom, useSavePart, useSaveProduct, type PartInput, type ProductInput } from '../api/hooks';
-import type { Part, PartCategory, Product } from '../api/types';
+import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
+import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
+import {
+  useEquipment, useParts, useProduct, useProducts, useSaveBom, useSavePart, useSaveProduct, useSaveRouting, type PartInput,
+  type ProductInput, type RoutingStepInput,
+} from '../api/hooks';
+import type { Part, PartCategory, Product, ProductDetail, StepType } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { Code, EmptyState, Loading, PageHeader, QueryState } from '../components/common';
 import { useNotify } from '../components/Notify';
-import { PART_CATEGORY } from '../labels';
+import { PART_CATEGORY, STEP_TYPE } from '../labels';
+import { fmtSec } from '../components/RouteSteps';
 import { fmtNumber, fmtWon } from '../format';
 
-/** 기준정보: 부품, 제품, BOM. 수정은 관리자만 하고 나머지 역할은 조회만 한다. */
+/** 기준정보: 부품, 제품, BOM, 라우팅. 수정은 관리자만 하고 나머지 역할은 조회만 한다. */
 export default function MasterDataPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'parts' ? 'parts' : 'products';
@@ -28,10 +34,10 @@ export default function MasterDataPage() {
     <>
       <PageHeader
         title="기준정보"
-        description={isAdmin ? '부품과 제품, 제품 한 대에 들어가는 부품 구성표(BOM)를 관리합니다.' : '조회 전용입니다. 수정은 관리자만 할 수 있습니다.'}
+        description={isAdmin ? '제품마다 무엇으로 만드는지(BOM)와 어떤 순서로 만드는지(라우팅)를 정합니다.' : '조회 전용입니다. 수정은 관리자만 할 수 있습니다.'}
       />
       <Tabs value={tab} onChange={(_, v) => setParams({ tab: v })} sx={{ mb: 2 }}>
-        <Tab value="products" label="제품 · BOM" />
+        <Tab value="products" label="제품 · BOM · 라우팅" />
         <Tab value="parts" label="부품" />
       </Tabs>
       {tab === 'products' ? <ProductsTab isAdmin={isAdmin} /> : <PartsTab isAdmin={isAdmin} />}
@@ -40,6 +46,7 @@ export default function MasterDataPage() {
 }
 
 // ---------------- 부품 ----------------
+
 
 function PartsTab({ isAdmin }: { isAdmin: boolean }) {
   const { data = [], isLoading, error } = useParts();
@@ -157,7 +164,7 @@ function ProductsTab({ isAdmin }: { isAdmin: boolean }) {
                     </Stack>
                     <Typography fontWeight={800} sx={{ mt: 0.5 }}>{p.name}</Typography>
                     <Typography variant="body2" color="text.secondary">
-                      판매가 {fmtWon(p.price)} · 자재 원가 {fmtWon(p.materialCost)} · 부품 {p.bomLineCount}종
+                      판매가 {fmtWon(p.price)} · 자재 원가 {fmtWon(p.materialCost)}<br />부품 {p.bomLineCount}종 · 공정 {p.routingStepCount}단계
                     </Typography>
                     {p.price > 0 && (
                       <Typography variant="caption" color="success.main" fontWeight={700}>
@@ -172,7 +179,12 @@ function ProductsTab({ isAdmin }: { isAdmin: boolean }) {
           </Stack>
         </Grid>
         <Grid size={{ xs: 12, md: 8 }}>
-          {selected != null ? <BomPanel productId={selected} isAdmin={isAdmin} onEdit={(p) => setEditing(p)} /> : <Card><EmptyState title="제품을 고르세요." /></Card>}
+          {selected != null ? (
+            <Stack spacing={3}>
+              <BomPanel productId={selected} isAdmin={isAdmin} onEdit={(p) => setEditing(p)} />
+              <RoutingPanel productId={selected} isAdmin={isAdmin} />
+            </Stack>
+          ) : <Card><EmptyState title="제품을 고르세요." /></Card>}
         </Grid>
       </Grid>
       <ProductDialog product={editing} onClose={() => setEditing(null)} onCreated={(p) => setSelected(p.id)} />
@@ -213,6 +225,7 @@ function BomPanel({ productId, isAdmin, onEdit }: { productId: number; isAdmin: 
           <Box sx={{ flex: 1 }}>
             <Typography variant="h6">{data.product.name}</Typography>
             <Typography color="text.secondary" variant="body2">{data.product.description ?? '설명 없음'}</Typography>
+            <Typography variant="subtitle2" sx={{ mt: 2 }}>BOM · 한 대에 들어가는 부품</Typography>
           </Box>
           {isAdmin && !editing && (
             <>
@@ -299,6 +312,169 @@ function BomPanel({ productId, isAdmin, onEdit }: { productId: number; isAdmin: 
 }
 
 const EMPTY_PRODUCT: ProductInput = { code: '', name: '', description: '', price: 0, active: true };
+
+const STEP_TYPES = Object.keys(STEP_TYPE) as StepType[];
+const toInputs = (d: ProductDetail): RoutingStepInput[] =>
+  d.routing.map((r) => ({ name: r.name, type: r.type, equipmentId: r.equipmentId, standardSeconds: r.standardSeconds }));
+
+/** 서버와 같은 규칙을 미리 보여줘서, 저장을 눌러 보기 전에 뭐가 틀렸는지 알 수 있게 한다 */
+function routingProblem(steps: RoutingStepInput[]): string | null {
+  if (steps.length < 2) return '공정은 2개 이상이어야 합니다.';
+  if (steps[0].type !== 'ASSEMBLY') return '첫 공정은 조립이어야 합니다. (부품 투입과 시리얼 발급이 여기서 일어납니다)';
+  if (steps[steps.length - 1].type !== 'PACKING') return '마지막 공정은 포장이어야 합니다.';
+  if (steps.filter((s) => s.type === 'ASSEMBLY').length > 1 || steps.filter((s) => s.type === 'PACKING').length > 1) {
+    return '조립과 포장은 한 번씩만 넣을 수 있습니다.';
+  }
+  if (steps.some((s) => !s.name.trim())) return '공정 이름을 입력하세요.';
+  return null;
+}
+
+/**
+ * 라우팅: 제품 한 대가 거치는 공정 순서와, 각 공정을 하는 설비, 표준 시간.
+ * 표준 시간은 OEE의 '성능'을 계산하는 기준이 된다.
+ */
+function RoutingPanel({ productId, isAdmin }: { productId: number; isAdmin: boolean }) {
+  const notify = useNotify();
+  const { data } = useProduct(productId);
+  const { data: equipment = [] } = useEquipment();
+  const save = useSaveRouting();
+  const [editing, setEditing] = useState(false);
+  const [steps, setSteps] = useState<RoutingStepInput[]>([]);
+
+  useEffect(() => {
+    if (data) setSteps(toInputs(data));
+    setEditing(false);
+  }, [data]);
+
+  if (!data) return null;
+  const eqMap = new Map(equipment.map((e) => [e.id, e]));
+  const total = steps.reduce((sum, s) => sum + s.standardSeconds, 0);
+  const problem = editing ? routingProblem(steps) : null;
+  const set = (i: number, patch: Partial<RoutingStepInput>) => setSteps(steps.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...steps];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    setSteps(next);
+  };
+
+  const submit = async () => {
+    try {
+      await save.mutateAsync({ productId, steps: steps.map((s) => ({ ...s, name: s.name.trim() })) });
+      notify.success('라우팅을 저장했습니다.');
+      setEditing(false);
+    } catch (e) { notify.error(e); }
+  };
+
+  return (
+    <Card>
+      <CardContent>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="subtitle2">라우팅 · 만드는 순서</Typography>
+            <Typography variant="body2" color="text.secondary">공정마다 설비와 표준 시간을 정합니다. 작업대는 이 순서대로만 진행됩니다.</Typography>
+          </Box>
+          {isAdmin && !editing && (
+            <Button size="small" variant="contained" disabled={data.routingLocked} startIcon={data.routingLocked ? <LockRoundedIcon /> : <EditRoundedIcon />} onClick={() => setEditing(true)}>
+              라우팅 편집
+            </Button>
+          )}
+        </Stack>
+        {data.routingLocked && isAdmin && (
+          <Alert severity="info" sx={{ mt: 2 }}>공정 중인 유닛이 있어서 지금은 바꿀 수 없습니다. 모두 포장되거나 폐기되면 바꿀 수 있습니다.</Alert>
+        )}
+      </CardContent>
+      <Box sx={{ overflowX: 'auto' }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ width: 56 }}>순번</TableCell>
+              <TableCell>공정</TableCell>
+              <TableCell>종류</TableCell>
+              <TableCell>설비</TableCell>
+              <TableCell align="right">표준 시간</TableCell>
+              {editing && <TableCell sx={{ width: 120 }} />}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {steps.map((s, i) => {
+              const eq = eqMap.get(s.equipmentId);
+              return (
+                <TableRow key={i}>
+                  <TableCell className="mono">{(i + 1) * 10}</TableCell>
+                  <TableCell>
+                    {editing ? <TextField size="small" value={s.name} onChange={(e) => set(i, { name: e.target.value })} sx={{ width: 140 }} />
+                      : <Typography fontWeight={700} fontSize={14}>{s.name}</Typography>}
+                  </TableCell>
+                  <TableCell>
+                    {editing ? (
+                      <TextField select size="small" value={s.type} onChange={(e) => set(i, { type: e.target.value as StepType })} sx={{ width: 100 }}>
+                        {STEP_TYPES.map((t) => <MenuItem key={t} value={t}>{STEP_TYPE[t].label}</MenuItem>)}
+                      </TextField>
+                    ) : (
+                      <Typography variant="body2" title={STEP_TYPE[s.type].hint}>{STEP_TYPE[s.type].label}</Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {editing ? (
+                      <TextField select size="small" value={s.equipmentId} onChange={(e) => set(i, { equipmentId: Number(e.target.value) })} sx={{ width: 190 }}>
+                        {equipment.filter((e) => e.active || e.id === s.equipmentId).map((e) => <MenuItem key={e.id} value={e.id}>{e.code} {e.name}</MenuItem>)}
+                      </TextField>
+                    ) : (
+                      <Typography variant="body2"><b className="mono">{eq?.code}</b> {eq?.name}</Typography>
+                    )}
+                  </TableCell>
+                  <TableCell align="right">
+                    {editing ? (
+                      <TextField size="small" type="number" value={s.standardSeconds} sx={{ width: 110 }}
+                        onChange={(e) => set(i, { standardSeconds: Math.max(1, Math.min(86400, Number(e.target.value))) })}
+                        slotProps={{ input: { endAdornment: <InputAdornment position="end">초</InputAdornment> } }} />
+                    ) : fmtSec(s.standardSeconds)}
+                  </TableCell>
+                  {editing && (
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <IconButton size="small" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUpwardRoundedIcon fontSize="small" /></IconButton>
+                      <IconButton size="small" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><ArrowDownwardRoundedIcon fontSize="small" /></IconButton>
+                      <IconButton size="small" onClick={() => setSteps(steps.filter((_, j) => j !== i))}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton>
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
+            <TableRow>
+              <TableCell colSpan={4} sx={{ fontWeight: 800 }}>대당 표준 시간</TableCell>
+              <TableCell align="right" sx={{ fontWeight: 800 }}>{fmtSec(total)}</TableCell>
+              {editing && <TableCell />}
+            </TableRow>
+          </TableBody>
+        </Table>
+      </Box>
+      {editing && (
+        <Box sx={{ p: 2 }}>
+          {problem && <Alert severity="warning" sx={{ mb: 1.5 }}>{problem}</Alert>}
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
+            <Button
+              variant="outlined" startIcon={<AddRoundedIcon />} disabled={steps.length >= 10 || equipment.length === 0}
+              onClick={() => {
+                const next = [...steps];
+                // 새 공정은 포장 앞에 끼워 넣는다 (포장은 마지막 고정)
+                const at = next.length && next[next.length - 1].type === 'PACKING' ? next.length - 1 : next.length;
+                next.splice(at, 0, { name: '', type: 'INSPECTION', equipmentId: equipment[0].id, standardSeconds: 300 });
+                setSteps(next);
+              }}
+            >
+              공정 추가
+            </Button>
+            <Box sx={{ flex: 1 }} />
+            <Button color="inherit" onClick={() => { setSteps(toInputs(data)); setEditing(false); }}>취소</Button>
+            <Button variant="contained" onClick={submit} disabled={save.isPending || !!problem}>
+              {save.isPending ? <CircularProgress size={18} color="inherit" /> : '라우팅 저장'}
+            </Button>
+          </Stack>
+        </Box>
+      )}
+    </Card>
+  );
+}
 
 function ProductDialog({ product, onClose, onCreated }: { product: Product | 'new' | null; onClose: () => void; onCreated: (p: Product) => void }) {
   const notify = useNotify();

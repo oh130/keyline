@@ -99,9 +99,9 @@ public class ProductionController {
 
 	// ----- 유닛 (시리얼) -----
 
-	/** 예: /api/units?status=ASSEMBLED,FAILED */
+	/** 예: /api/units?status=IN_PROCESS,FAILED */
 	@GetMapping("/units")
-	public List<UnitDto> queue(@RequestParam(defaultValue = "ASSEMBLED,PASSED,FAILED") String status) {
+	public List<UnitDto> queue(@RequestParam(defaultValue = "IN_PROCESS,FAILED") String status) {
 		Set<UnitStatus> statuses;
 		try {
 			statuses = Arrays.stream(status.split(",")).map(String::trim).filter(s -> !s.isEmpty())
@@ -115,6 +115,12 @@ public class ProductionController {
 	@GetMapping("/units/{serial}")
 	public UnitDto unit(@PathVariable String serial) {
 		return units.get(serial);
+	}
+
+	/** 일반 공정(펌웨어 기록 등) 완료 */
+	@PostMapping("/units/{serial}/process")
+	public UnitDto process(@PathVariable String serial) {
+		return units.process(serial);
 	}
 
 	@PostMapping("/units/{serial}/inspection")

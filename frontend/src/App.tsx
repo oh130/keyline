@@ -10,6 +10,7 @@ import LoginPage from './pages/LoginPage';
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
 const OrderDetailPage = lazy(() => import('./pages/OrderDetailPage'));
+const EquipmentPage = lazy(() => import('./pages/EquipmentPage'));
 const WorkOrdersPage = lazy(() => import('./pages/WorkOrdersPage'));
 const WorkOrderDetailPage = lazy(() => import('./pages/WorkOrderDetailPage'));
 const WorkstationPage = lazy(() => import('./pages/WorkstationPage'));
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="work-orders" element={<Lazy><WorkOrdersPage /></Lazy>} />
         <Route path="work-orders/:id" element={<Lazy><WorkOrderDetailPage /></Lazy>} />
         <Route path="workstation" element={<Lazy><WorkstationPage /></Lazy>} />
+        <Route path="equipment" element={<Lazy><EquipmentPage /></Lazy>} />
         <Route path="inventory" element={<Lazy><InventoryPage /></Lazy>} />
         <Route path="quality" element={<Guard roles={MGR}><Lazy><QualityPage /></Lazy></Guard>} />
         <Route path="trace" element={<Lazy><TracePage /></Lazy>} />

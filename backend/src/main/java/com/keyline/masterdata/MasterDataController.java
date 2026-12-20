@@ -79,4 +79,11 @@ public class MasterDataController {
 	public ProductDetailDto replaceBom(@PathVariable Long id, @Valid @RequestBody BomUpdateRequest body) {
 		return service.replaceBom(id, body.lines());
 	}
+
+	@PutMapping("/products/{id}/routing")
+	@PreAuthorize("hasRole('ADMIN')")
+	public ProductDetailDto replaceRouting(@PathVariable Long id,
+			@Valid @RequestBody MasterDataDtos.RoutingUpdateRequest body) {
+		return service.replaceRouting(id, body.steps());
+	}
 }

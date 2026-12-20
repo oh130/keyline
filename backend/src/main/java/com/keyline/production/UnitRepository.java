@@ -37,4 +37,6 @@ public interface UnitRepository extends JpaRepository<Unit, Long> {
 	@Query("select u from Unit u join fetch u.product join fetch u.workOrder")
 	List<Unit> findAllWithRefs();
 
+	boolean existsByProductIdAndStatusIn(Long productId, Collection<UnitStatus> statuses);
+
 }

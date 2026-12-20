@@ -39,7 +39,11 @@ public class Unit {
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
-	private UnitStatus status = UnitStatus.ASSEMBLED;
+	private UnitStatus status = UnitStatus.IN_PROCESS;
+
+	/** 다음에 해야 할(불합격이면 걸린) 라우팅 공정 순번. 포장까지 끝나면 마지막 공정 순번에 머문다. */
+	@Column(nullable = false)
+	private int currentSeq;
 
 	@Column(nullable = false, length = 30)
 	private String assembledBy;
@@ -62,30 +66,39 @@ public class Unit {
 	protected Unit() {
 	}
 
-	public Unit(String serialNo, WorkOrder workOrder, String assembledBy, LocalDateTime assembledAt) {
+	/** 조립 공정이 끝난 순간 생성된다. nextSeq: 조립 다음 공정의 순번 */
+	public Unit(String serialNo, WorkOrder workOrder, String assembledBy, LocalDateTime assembledAt, int nextSeq) {
 		this.serialNo = serialNo;
 		this.workOrder = workOrder;
 		this.product = workOrder.getProduct();
 		this.assembledBy = assembledBy;
 		this.assembledAt = assembledAt;
+		this.currentSeq = nextSeq;
 	}
 
 	/** 상태 전이 규칙을 엔티티가 직접 지킨다: 허용되지 않은 전이는 예외. */
 	public void moveTo(UnitStatus next) {
 		boolean allowed = switch (status) {
-			case ASSEMBLED -> next == UnitStatus.PASSED || next == UnitStatus.FAILED;
-			case FAILED -> next == UnitStatus.ASSEMBLED || next == UnitStatus.SCRAPPED;
-			case PASSED -> next == UnitStatus.PACKED;
+			case IN_PROCESS -> next == UnitStatus.FAILED || next == UnitStatus.PACKED;
+			case FAILED -> next == UnitStatus.IN_PROCESS || next == UnitStatus.SCRAPPED;
 			case PACKED -> next == UnitStatus.SHIPPED;
 			case SHIPPED, SCRAPPED -> false;
 		};
 		if (!allowed) {
 			throw new IllegalStateException(serialNo + ": " + status + " → " + next + " 전이는 허용되지 않습니다.");
 		}
-		if (status == UnitStatus.FAILED && next == UnitStatus.ASSEMBLED) {
+		if (status == UnitStatus.FAILED && next == UnitStatus.IN_PROCESS) {
 			reworkCount++;
 		}
 		this.status = next;
+	}
+
+	/** 현재 공정을 마치고 다음 공정으로 넘어간다. */
+	public void advanceTo(int nextSeq) {
+		if (status != UnitStatus.IN_PROCESS) {
+			throw new IllegalStateException(serialNo + ": 공정 진행 중이 아닌 유닛은 다음 공정으로 넘길 수 없습니다.");
+		}
+		this.currentSeq = nextSeq;
 	}
 
 	public void markPacked(String by, LocalDateTime at) {
@@ -122,6 +135,10 @@ public class Unit {
 
 	public UnitStatus getStatus() {
 		return status;
+	}
+
+	public int getCurrentSeq() {
+		return currentSeq;
 	}
 
 	public String getAssembledBy() {

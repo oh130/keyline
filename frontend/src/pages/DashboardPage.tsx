@@ -14,7 +14,7 @@ import {
 import { useDashboard } from '../api/hooks';
 import type { OrderStatus } from '../api/types';
 import { KpiCard, PageHeader, QueryState, SectionCard, StatusChip } from '../components/common';
-import { DEFECT, ORDER_STATUS, STOCK_STATE } from '../labels';
+import { DEFECT, ORDER_STATUS, STEP_TYPE, STOCK_STATE } from '../labels';
 import { dueLabel, fmtDate, fmtNumber, fmtShortDate } from '../format';
 import { useAuth } from '../auth/AuthContext';
 
@@ -42,6 +42,14 @@ export default function DashboardPage() {
                 {data.kpis.shortParts > 0 && <>승인된 작업을 끝내기에도 모자란 부품이 <b>{data.kpis.shortParts}종</b> 있습니다.</>}
               </Alert>
             )}
+            {data.kpis.downEquipment > 0 && (
+              <Alert
+                severity="warning" variant="outlined" sx={{ bgcolor: 'background.paper' }}
+                action={<Button color="inherit" size="small" onClick={() => navigate('/equipment')}>설비 보기</Button>}
+              >
+                멈춘 설비가 <b>{data.kpis.downEquipment}대</b> 있습니다. 그 공정은 작업을 기록할 수 없습니다.
+              </Alert>
+            )}
 
             <Grid container spacing={2}>
               <Grid size={{ xs: 6, md: 3 }}>
@@ -49,8 +57,8 @@ export default function DashboardPage() {
                   hint={`출하 대기 ${data.kpis.readyToShip}건`} onClick={() => navigate('/orders')} />
               </Grid>
               <Grid size={{ xs: 6, md: 3 }}>
-                <KpiCard label="공정 대기 유닛" value={data.kpis.awaitingInspection + data.kpis.awaitingPack} unit="대"
-                  hint={`검사 ${data.kpis.awaitingInspection} · 포장 ${data.kpis.awaitingPack} · 불합격 ${data.kpis.failedUnits}`}
+                <KpiCard label="공정 중 유닛" value={data.kpis.wipUnits} unit="대"
+                  hint={`불합격 ${data.kpis.failedUnits} · 정지 설비 ${data.kpis.downEquipment}`}
                   color={theme.palette.primary.main} onClick={() => navigate('/workstation')} />
               </Grid>
               <Grid size={{ xs: 6, md: 3 }}>
@@ -89,6 +97,40 @@ export default function DashboardPage() {
                   </Stack>
                 ))}
               </Stack>
+            </SectionCard>
+
+            {/* 공정별 재공 */}
+            <SectionCard title="공정별 대기" subtitle="지금 각 공정 앞에 쌓인 유닛 수. 숫자가 큰 곳이 병목입니다.">
+              {data.wip.length === 0 ? (
+                <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>공정 중인 유닛이 없습니다.</Typography>
+              ) : (
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1.2 }}>
+                  {data.wip.map((w) => {
+                    const max = Math.max(...data.wip.map((x) => x.waiting + x.failed));
+                    const top = max > 0 && w.waiting + w.failed === max;
+                    return (
+                      <Box
+                        key={`${w.stepName}-${w.equipmentCode}`}
+                        onClick={() => navigate(w.equipmentDown ? '/equipment' : '/workstation')}
+                        sx={{
+                          p: 1.6, borderRadius: 3, cursor: 'pointer', border: w.equipmentDown || top ? 2 : 1,
+                          borderColor: w.equipmentDown ? 'error.main' : top ? 'warning.main' : 'divider', bgcolor: '#FAFBFE',
+                          '&:hover': { borderColor: 'primary.main' },
+                        }}
+                      >
+                        <Typography variant="caption" color="text.secondary">{STEP_TYPE[w.stepType].label}</Typography>
+                        <Typography fontWeight={800} noWrap>{w.stepName}</Typography>
+                        <Typography sx={{ fontSize: 28, fontWeight: 800, lineHeight: 1.2, mt: 0.5 }}>
+                          {w.waiting}<Typography component="span" sx={{ fontSize: 14, color: 'text.secondary', ml: 0.4 }}>대</Typography>
+                        </Typography>
+                        <Typography variant="caption" color={w.equipmentDown ? 'error' : 'text.secondary'} fontWeight={w.equipmentDown ? 700 : 400}>
+                          {w.equipmentCode}{w.equipmentDown ? ' 정지' : ''}{w.failed > 0 ? ` · 불합격 ${w.failed}` : ''}
+                        </Typography>
+                      </Box>
+                    );
+                  })}
+                </Box>
+              )}
             </SectionCard>
 
             <Grid container spacing={2}>

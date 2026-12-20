@@ -22,7 +22,9 @@ import com.keyline.order.SalesOrder;
 import com.keyline.production.DefectType;
 import com.keyline.production.Inspection;
 import com.keyline.production.InspectionRepository;
+import com.keyline.production.OperationRecordRepository;
 import com.keyline.production.ProductionDtos.InspectionDto;
+import com.keyline.production.ProductionDtos.OperationDto;
 import com.keyline.production.ProductionDtos.UnitDto;
 import com.keyline.production.Unit;
 import com.keyline.production.UnitMaterial;
@@ -47,9 +49,12 @@ public class TraceService {
 	private final UnitMaterialRepository unitMaterials;
 	private final InspectionRepository inspections;
 	private final WorkOrderService workOrderService;
+	private final OperationRecordRepository operations;
 
 	public TraceService(UnitRepository units, LotRepository lots, UnitMaterialRepository unitMaterials,
-			InspectionRepository inspections, WorkOrderService workOrderService) {
+			InspectionRepository inspections, WorkOrderService workOrderService,
+			OperationRecordRepository operations) {
+		this.operations = operations;
 		this.units = units;
 		this.lots = lots;
 		this.unitMaterials = unitMaterials;
@@ -71,7 +76,7 @@ public class TraceService {
 	}
 
 	public record UnitTrace(UnitDto unit, OrderRef order, List<MaterialTrace> materials,
-			List<InspectionDto> inspections) {
+			List<InspectionDto> inspections, List<OperationDto> operations) {
 	}
 
 	public record AffectedUnit(Long unitId, String serialNo, UnitStatus status, String productCode,
@@ -96,9 +101,9 @@ public class TraceService {
 					m.getPart().getCategory(), l.getId(), l.getLotNo(), l.getSupplier(), l.getReceivedAt(),
 					m.getQuantity(), l.getStatus(), l.getHoldReason());
 		}).toList();
-		return new UnitTrace(UnitDto.of(unit, history.isEmpty() ? null : history.get(history.size() - 1)),
-				OrderRef.of(unit.getWorkOrder().getSalesOrder()), materials,
-				history.stream().map(InspectionDto::of).toList());
+		return new UnitTrace(workOrderService.toUnitDto(unit), OrderRef.of(unit.getWorkOrder().getSalesOrder()),
+				materials, history.stream().map(InspectionDto::of).toList(),
+				operations.findByUnitId(unit.getId()).stream().map(OperationDto::of).toList());
 	}
 
 	public LotTrace traceLot(String lotNo) {

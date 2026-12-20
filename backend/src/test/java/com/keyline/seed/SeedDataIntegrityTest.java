@@ -12,7 +12,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.keyline.dashboard.DashboardService;
+import com.keyline.dashboard.OeeService;
+import com.keyline.equipment.EquipmentStatus;
 import com.keyline.inventory.Lot;
+import com.keyline.masterdata.RoutingStep;
+import com.keyline.masterdata.RoutingStepRepository;
+import com.keyline.masterdata.StepType;
+import com.keyline.production.OperationRecord;
+import com.keyline.production.OperationRecordRepository;
+import com.keyline.production.UnitStatus;
 import com.keyline.trace.TraceService;
 import com.keyline.inventory.LotRepository;
 import com.keyline.inventory.StockMovementRepository;
@@ -50,6 +58,12 @@ class SeedDataIntegrityTest {
 	DashboardService dashboard;
 	@Autowired
 	TraceService trace;
+	@Autowired
+	RoutingStepRepository routingSteps;
+	@Autowired
+	OperationRecordRepository operations;
+	@Autowired
+	OeeService oee;
 
 	@Test
 	void 모든_로트의_잔량은_이동이력_합계와_같고_음수가_아니다() {
@@ -99,5 +113,46 @@ class SeedDataIntegrityTest {
 	void 불량_로트가_들어간_제품_일부는_이미_출하되어_리콜_대상_고객이_있다() {
 		Lot bad = lots.findAllWithPart().stream().filter(l -> "에이스부품".equals(l.getSupplier())).findFirst().orElseThrow();
 		assertThat(trace.traceLot(bad.getLotNo()).shippedCustomers()).isNotEmpty();
+	}
+
+	@Test
+	void 모든_유닛의_공정_실적은_라우팅_순서를_따른다() {
+		Map<Long, List<RoutingStep>> routing = routingSteps.findAllWithRefs().stream()
+				.collect(Collectors.groupingBy(r -> r.getProduct().getId()));
+		for (Unit u : units.findAllWithRefs()) {
+			List<RoutingStep> steps = routing.get(u.getProduct().getId());
+			List<OperationRecord> records = operations.findByUnitId(u.getId());
+			// 첫 실적은 조립, 순번은 앞으로만 간다 (재검사로 같은 순번이 반복될 수는 있다)
+			assertThat(records.get(0).getStepType()).as(u.getSerialNo()).isEqualTo(StepType.ASSEMBLY);
+			for (int i = 1; i < records.size(); i++) {
+				assertThat(records.get(i).getSeq()).as(u.getSerialNo())
+						.isGreaterThanOrEqualTo(records.get(i - 1).getSeq());
+			}
+			// 라우팅의 모든 공정이 실적에 빠짐없이 들어 있다 (지금 공정 직전까지)
+			List<Integer> doneSeqs = records.stream().filter(OperationRecord::isOk).map(OperationRecord::getSeq)
+					.distinct().toList();
+			boolean finished = u.getStatus() == UnitStatus.PACKED || u.getStatus() == UnitStatus.SHIPPED;
+			List<Integer> expected = steps.stream().map(RoutingStep::getSeq)
+					.filter(s -> finished || s < u.getCurrentSeq()).toList();
+			assertThat(doneSeqs).as(u.getSerialNo()).isEqualTo(expected);
+		}
+	}
+
+	@Test
+	void 설비_OEE가_계산되고_외관_검사대는_정지_상태다() {
+		OeeService.OeeReport report = oee.report(14);
+		assertThat(report.equipment()).hasSize(6);
+		assertThat(report.averageOee()).isNotNull();
+		assertThat(report.equipment()).filteredOn(e -> e.code().equals("QC-01")).singleElement()
+				.satisfies(e -> assertThat(e.status()).isEqualTo(EquipmentStatus.DOWN));
+		// 비율은 0~100 사이, 시간 분해의 합은 계획 시간과 같다
+		for (OeeService.EquipmentOee e : report.equipment()) {
+			if (e.oee() != null) {
+				assertThat(e.oee()).as(e.code()).isBetween(0.0, 100.0);
+				OeeService.TimeBreakdown t = e.time();
+				assertThat(t.downMinutes() + t.speedLossMinutes() + t.qualityLossMinutes()
+						+ t.fullyProductiveMinutes()).as(e.code()).isBetween(t.plannedMinutes() - 3, t.plannedMinutes());
+			}
+		}
 	}
 }

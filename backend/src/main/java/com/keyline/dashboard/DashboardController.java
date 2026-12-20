@@ -13,9 +13,16 @@ import com.keyline.dashboard.DashboardService.Quality;
 public class DashboardController {
 
 	private final DashboardService service;
+	private final OeeService oee;
 
-	public DashboardController(DashboardService service) {
+	public DashboardController(DashboardService service, OeeService oee) {
 		this.service = service;
+		this.oee = oee;
+	}
+
+	@GetMapping("/oee")
+	public OeeService.OeeReport oee(@RequestParam(defaultValue = "7") int days) {
+		return oee.report(Math.max(1, Math.min(days, 90)));
 	}
 
 	@GetMapping("/dashboard")

@@ -20,17 +20,22 @@ import com.keyline.common.ApiException;
 import com.keyline.common.TimeProvider;
 import com.keyline.common.audit.AuditService;
 import com.keyline.common.numbering.NumberingService;
+import com.keyline.equipment.EquipmentService;
 import com.keyline.inventory.InventoryService;
 import com.keyline.inventory.InventoryService.Allocation;
 import com.keyline.masterdata.BomItem;
 import com.keyline.masterdata.BomItemRepository;
 import com.keyline.masterdata.Product;
 import com.keyline.masterdata.ProductRepository;
+import com.keyline.masterdata.RoutingStep;
+import com.keyline.masterdata.RoutingStepRepository;
 import com.keyline.order.OrderStatus;
 import com.keyline.order.SalesOrder;
 import com.keyline.order.SalesOrderRepository;
 import com.keyline.production.MaterialPlanner.CheckResult;
 import com.keyline.production.ProductionDtos.CreateWorkOrderRequest;
+import com.keyline.production.ProductionDtos.RouteStepDto;
+import com.keyline.production.ProductionDtos.StepState;
 import com.keyline.production.ProductionDtos.UnitDto;
 import com.keyline.production.ProductionDtos.WorkOrderDetail;
 import com.keyline.production.ProductionDtos.WorkOrderSummary;
@@ -55,12 +60,19 @@ public class WorkOrderService {
 	private final AuditService audit;
 	private final TimeProvider time;
 	private final NumberingService numbering;
+	private final RoutingStepRepository routingSteps;
+	private final OperationRecordRepository operations;
+	private final EquipmentService equipment;
 
 	public WorkOrderService(WorkOrderRepository workOrders, UnitRepository units,
 			UnitMaterialRepository unitMaterials, InspectionRepository inspections, ProductRepository products,
 			BomItemRepository bomItems, SalesOrderRepository orders, AppUserRepository users, MaterialPlanner planner,
 			InventoryService inventory, CurrentUser currentUser, AuditService audit, TimeProvider time,
-			NumberingService numbering) {
+			NumberingService numbering, RoutingStepRepository routingSteps, OperationRecordRepository operations,
+			EquipmentService equipment) {
+		this.routingSteps = routingSteps;
+		this.operations = operations;
+		this.equipment = equipment;
 		this.workOrders = workOrders;
 		this.units = units;
 		this.unitMaterials = unitMaterials;
@@ -109,7 +121,9 @@ public class WorkOrderService {
 		// 승인 전이면 "지금 승인하면 충분한가", 승인 후면 "남은 수량을 만들 자재가 있는가"를 보여준다
 		CheckResult materials = planner.check(wo.getProduct().getId(),
 				wo.getStatus() == WorkOrderStatus.DRAFT ? wo.getQuantity() : remaining, wo.getId());
-		return new WorkOrderDetail(WorkOrderSummary.of(wo, list), materials, remaining, toUnitDtos(list));
+		Routing routing = routing(wo.getProduct().getId());
+		RouteStepDto firstStep = routing.isEmpty() ? null : RouteStepDto.of(routing.first(), StepState.TODO);
+		return new WorkOrderDetail(WorkOrderSummary.of(wo, list), materials, remaining, firstStep, toUnitDtos(list));
 	}
 
 	public List<UnitDto> toUnitDtos(List<Unit> list) {
@@ -117,7 +131,26 @@ public class WorkOrderService {
 			return List.of();
 		}
 		Map<Long, Inspection> last = lastInspections();
-		return list.stream().map(u -> UnitDto.of(u, last.get(u.getId()))).toList();
+		Map<Long, Routing> routings = allRoutings();
+		return list.stream().map(u -> UnitDto.of(u, last.get(u.getId()),
+				routings.getOrDefault(u.getProduct().getId(), new Routing(List.of())))).toList();
+	}
+
+	public UnitDto toUnitDto(Unit u) {
+		List<Inspection> history = inspections.findByUnitId(u.getId());
+		return UnitDto.of(u, history.isEmpty() ? null : history.get(history.size() - 1),
+				routing(u.getProduct().getId()));
+	}
+
+	public Routing routing(Long productId) {
+		return new Routing(routingSteps.findByProductId(productId));
+	}
+
+	/** 제품별 라우팅 전체 (유닛 목록을 한 번에 변환할 때 제품마다 조회하지 않으려고) */
+	public Map<Long, Routing> allRoutings() {
+		return routingSteps.findAllWithRefs().stream()
+				.collect(Collectors.groupingBy(r -> r.getProduct().getId(),
+						Collectors.collectingAndThen(Collectors.toList(), Routing::new)));
 	}
 
 	/** 유닛별 마지막 검사 기록 */
@@ -155,6 +188,7 @@ public class WorkOrderService {
 		if (bomItems.findByProductId(product.getId()).isEmpty()) {
 			throw ApiException.badRequest("BOM_EMPTY", "BOM이 등록되지 않은 제품은 생산할 수 없습니다.");
 		}
+		routing(product.getId()).ensureUsable();
 		AppUser assignee = r.assigneeId() == null ? null : findWorker(r.assigneeId());
 		LocalDateTime now = time.now();
 		WorkOrder wo = workOrders.save(new WorkOrder(nextWoNo(now), order, product, r.quantity(), assignee,
@@ -218,10 +252,12 @@ public class WorkOrderService {
 	// ---------------- 조립 ----------------
 
 	/**
-	 * 조립 완료 1대 처리.
+	 * 조립 완료 1대 처리 (라우팅의 첫 공정).
 	 * 1. 작업 지시 행에 쓰기 락 → 동시에 눌러도 목표 수량을 넘겨 만들지 않음
-	 * 2. 시리얼 발급
-	 * 3. BOM대로 부품을 FIFO 차감하고, 어느 로트를 썼는지 UnitMaterial로 기록 (추적성)
+	 * 2. 조립 설비가 멈춰 있으면 거절
+	 * 3. 시리얼 발급, 유닛은 라우팅의 두 번째 공정 대기 상태로 생성
+	 * 4. BOM대로 부품을 FIFO 차감하고, 어느 로트를 썼는지 UnitMaterial로 기록 (추적성)
+	 * 5. 조립 공정 실적 기록
 	 * 하나라도 실패하면 전체 롤백된다.
 	 */
 	@Transactional
@@ -238,8 +274,14 @@ public class WorkOrderService {
 		if (planner.remainingToBuild(wo, existing) <= 0) {
 			throw ApiException.conflict("QUANTITY_REACHED", "목표 수량만큼 이미 조립했습니다.");
 		}
+		Routing routing = routing(wo.getProduct().getId());
+		routing.ensureUsable();
+		RoutingStep assembly = routing.first();
+		equipment.ensureRunning(assembly.getEquipment());
+
 		LocalDateTime now = time.now();
-		Unit unit = units.save(new Unit(nextSerial(wo.getProduct(), now), wo, me.getUsername(), now));
+		Unit unit = units.save(new Unit(nextSerial(wo.getProduct(), now), wo, me.getUsername(), now,
+				routing.after(assembly.getSeq()).getSeq()));
 		for (BomItem line : bomItems.findByProductId(wo.getProduct().getId())) {
 			List<Allocation> allocations = inventory.consumeFifo(line.getPart(), line.getQuantity(), "UNIT",
 					unit.getSerialNo());
@@ -247,9 +289,11 @@ public class WorkOrderService {
 				unitMaterials.save(new UnitMaterial(unit, a.lot(), a.quantity()));
 			}
 		}
+		operations.save(new OperationRecord(unit, assembly.getSeq(), assembly.getName(), assembly.getType(),
+				assembly.getEquipment(), assembly.getStandardSeconds(), true, me.getUsername(), now));
 		wo.start();
 		audit.record("UNIT_ASSEMBLE", "UNIT", unit.getSerialNo(), wo.getWoNo());
-		return UnitDto.of(unit, null);
+		return UnitDto.of(unit, null, routing);
 	}
 
 	// ---------------- 상태 동기화 (포장/출하 후 호출) ----------------

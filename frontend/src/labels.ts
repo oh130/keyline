@@ -1,5 +1,5 @@
 import type {
-  DefectType, LotStatus, MovementType, OrderStatus, PartCategory, Role, StockState, UnitStatus, WorkOrderStatus,
+  DefectType, DowntimeReason, EquipmentStatus, LotStatus, MovementType, OrderStatus, PartCategory, Role, StepType, StockState, UnitStatus, WorkOrderStatus,
 } from './api/types';
 
 type ChipColor = 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'error' | 'info';
@@ -32,12 +32,31 @@ export const WO_STATUS: Record<WorkOrderStatus, Label> = {
 };
 
 export const UNIT_STATUS: Record<UnitStatus, Label> = {
-  ASSEMBLED: { label: '검사 대기', color: 'info' },
-  PASSED: { label: '포장 대기', color: 'primary' },
+  IN_PROCESS: { label: '공정 중', color: 'primary' },
   FAILED: { label: '불합격', color: 'error' },
   PACKED: { label: '포장 완료', color: 'warning' },
   SHIPPED: { label: '출하', color: 'success' },
   SCRAPPED: { label: '폐기', color: 'default' },
+};
+
+export const STEP_TYPE: Record<StepType, { label: string; hint: string }> = {
+  ASSEMBLY: { label: '조립', hint: '부품 투입, 시리얼 발급. 첫 공정 고정' },
+  PROCESS: { label: '작업', hint: '완료만 기록 (펌웨어 기록 등)' },
+  INSPECTION: { label: '검사', hint: '합격/불합격 입력' },
+  PACKING: { label: '포장', hint: '끝나면 출하 가능. 마지막 공정 고정' },
+};
+
+export const EQUIPMENT_STATUS: Record<EquipmentStatus, Label> = {
+  RUNNING: { label: '가동', color: 'success' },
+  DOWN: { label: '정지', color: 'error' },
+};
+
+export const DOWNTIME_REASON: Record<DowntimeReason, string> = {
+  BREAKDOWN: '고장',
+  SETUP: '셋업·교체',
+  MATERIAL: '자재 대기',
+  MAINTENANCE: '점검',
+  OTHER: '기타',
 };
 
 export const LOT_STATUS: Record<LotStatus, Label> = {
@@ -110,4 +129,10 @@ export const AUDIT_ACTION: Record<string, string> = {
   UNIT_REWORK: '재작업',
   UNIT_SCRAP: '폐기',
   UNIT_PACK: '포장',
+  UNIT_PROCESS: '공정 완료',
+  ROUTING_UPDATE: '라우팅 수정',
+  EQUIPMENT_CREATE: '설비 등록',
+  EQUIPMENT_UPDATE: '설비 수정',
+  EQUIPMENT_STOP: '설비 정지',
+  EQUIPMENT_RESUME: '설비 재가동',
 };

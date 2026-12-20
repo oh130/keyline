@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import type {
-  AuditLog, CheckResult, Dashboard, Lot, LotTrace, Movement, MovementType, OrderDetail, OrderSummary, Page, Part,
+  AuditLog, CheckResult, Dashboard, Downtime, DowntimeReason, Equipment, OeeReport, StepType, Lot, LotTrace, Movement, MovementType, OrderDetail, OrderSummary, Page, Part,
   PartCategory, Product, ProductDetail, Quality, Role, SearchHit, StockRow, Unit, UnitStatus, UnitTrace, User,
   UserBrief, WorkOrderDetail, WorkOrderSummary, DefectType,
 } from './types';
@@ -33,12 +33,15 @@ export const keys = {
   users: ['users'] as const,
   workers: ['users', 'workers'] as const,
   audit: (params: object) => ['audit', params] as const,
+  equipment: ['equipment'] as const,
+  downtimes: (days: number) => ['equipment', 'downtimes', days] as const,
+  oee: (days: number) => ['oee', days] as const,
 };
 
 /** 생산·재고 흐름이 바뀌면 다시 불러와야 하는 캐시들 */
 const PRODUCTION_KEYS = [
   ['dashboard'], ['quality'], ['orders'], ['work-orders'], ['units'], ['unit'], ['inventory'], ['planning'], ['trace'],
-  ['products'],
+  ['products'], ['equipment'], ['oee'],
 ];
 
 function useInvalidateProduction() {
@@ -162,6 +165,15 @@ export const useAuditLogs = (params: { page: number; size: number; keyword: stri
     placeholderData: (prev) => prev,
   });
 
+export const useEquipment = () =>
+  useQuery({ queryKey: keys.equipment, queryFn: () => api.get<Equipment[]>('/api/equipment'), refetchInterval: 30_000 });
+
+export const useDowntimes = (days: number) =>
+  useQuery({ queryKey: keys.downtimes(days), queryFn: () => api.get<Downtime[]>(`/api/equipment/downtimes?days=${days}`) });
+
+export const useOee = (days: number) =>
+  useQuery({ queryKey: keys.oee(days), queryFn: () => api.get<OeeReport>(`/api/oee?days=${days}`), placeholderData: (prev) => prev });
+
 // ======================= 변경 =======================
 
 export interface CreateOrderInput {
@@ -238,7 +250,8 @@ export type UnitAction =
   | { kind: 'inspect'; passed: boolean; defectType?: DefectType | null; note?: string }
   | { kind: 'rework'; note?: string }
   | { kind: 'scrap'; note?: string }
-  | { kind: 'pack' };
+  | { kind: 'pack' }
+  | { kind: 'process' };
 
 export function useUnitAction() {
   const invalidate = useInvalidateProduction();
@@ -256,6 +269,8 @@ export function useUnitAction() {
           return api.post<Unit>(`${base}/scrap`, { note: action.note || null });
         case 'pack':
           return api.post<Unit>(`${base}/pack`);
+        case 'process':
+          return api.post<Unit>(`${base}/process`);
       }
     },
     onSuccess: invalidate,
@@ -357,5 +372,32 @@ export function useUpdateUser() {
     mutationFn: ({ id, ...input }: { id: number; name?: string; role?: Role; active?: boolean; password?: string }) =>
       api.patch<User>(`/api/users/${id}`, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.users }),
+  });
+}
+
+export interface RoutingStepInput {
+  name: string;
+  type: StepType;
+  equipmentId: number;
+  standardSeconds: number;
+}
+
+export function useSaveRouting() {
+  const invalidate = useInvalidateProduction();
+  return useMutation({
+    mutationFn: ({ productId, steps }: { productId: number; steps: RoutingStepInput[] }) =>
+      api.put<ProductDetail>(`/api/products/${productId}/routing`, { steps }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useEquipmentAction() {
+  const invalidate = useInvalidateProduction();
+  return useMutation({
+    mutationFn: (p: { id: number; action: 'stop'; reason: DowntimeReason; note: string | null } | { id: number; action: 'resume' }) =>
+      p.action === 'stop'
+        ? api.post<Equipment>(`/api/equipment/${p.id}/stop`, { reason: p.reason, note: p.note })
+        : api.post<Equipment>(`/api/equipment/${p.id}/resume`),
+    onSuccess: invalidate,
   });
 }
