@@ -34,7 +34,7 @@ export default function MasterDataPage() {
     <>
       <PageHeader
         title="기준정보"
-        description={isAdmin ? '제품마다 무엇으로 만드는지(BOM)와 어떤 순서로 만드는지(라우팅)를 정합니다.' : '조회 전용입니다. 수정은 관리자만 할 수 있습니다.'}
+        description={isAdmin ? '제품별 BOM(부품 구성)과 라우팅(공정 순서)' : '조회 전용. 수정은 관리자만 가능.'}
       />
       <Tabs value={tab} onChange={(_, v) => setParams({ tab: v })} sx={{ mb: 2 }}>
         <Tab value="products" label="제품 · BOM · 라우팅" />
@@ -238,7 +238,7 @@ function BomPanel({ productId, isAdmin, onEdit }: { productId: number; isAdmin: 
         </Stack>
         {data.bomLocked && isAdmin && (
           <Alert severity="info" sx={{ mt: 2 }}>
-            진행 중인 작업 지시가 이 BOM 기준으로 자재를 예약해 두었기 때문에, 작업 지시가 끝날 때까지 BOM을 바꿀 수 없습니다.
+            이 BOM 기준으로 자재를 예약한 작업 지시가 진행 중이라 수정 불가.
           </Alert>
         )}
       </CardContent>

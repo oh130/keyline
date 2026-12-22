@@ -139,7 +139,7 @@ export default function QualityPage() {
                   <>
                     {data.suspectLots.some((l) => !l.onHold && l.lift >= 2) && (
                       <Alert severity="error" sx={{ mx: 2.5, mb: 1.5 }}>
-                        다른 로트보다 2배 이상 불량이 나는 로트가 아직 격리되지 않았습니다. 격리하면 이후 생산에 투입되지 않습니다.
+                        불합격률 2배 이상 로트 중 미격리 로트 있음. 격리 시 이후 생산 투입 제외.
                       </Alert>
                     )}
                     <Box sx={{ overflowX: 'auto' }}>

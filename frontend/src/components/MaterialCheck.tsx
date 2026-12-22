@@ -23,11 +23,11 @@ export default function MaterialCheck({ check, compact, showReceiveLinks = true 
     <Box>
       {check.ok ? (
         <Alert icon={<CheckCircleRoundedIcon />} severity="success" sx={{ mb: 1.5 }}>
-          {check.quantity}대 생산에 필요한 자재가 모두 확보되어 있습니다.
+          {check.quantity}대 생산 자재 충족
         </Alert>
       ) : (
         <Alert icon={<ErrorRoundedIcon />} severity="error" sx={{ mb: 1.5 }}>
-          부품 {short.length}종이 부족합니다. 승인 전에 입고가 필요합니다.
+          부족 부품 {short.length}종. 승인 전 입고 필요.
         </Alert>
       )}
       <Box sx={{ overflowX: 'auto' }}>

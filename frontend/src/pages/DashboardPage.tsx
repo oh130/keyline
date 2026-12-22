@@ -45,7 +45,7 @@ export default function DashboardPage() {
                 severity="warning" variant="outlined" sx={{ bgcolor: 'background.paper' }}
                 action={<Button color="inherit" size="small" onClick={() => navigate('/equipment')}>설비 보기</Button>}
               >
-                멈춘 설비가 <b>{data.kpis.downEquipment}대</b> 있습니다. 그 공정은 작업을 기록할 수 없습니다.
+                정지 설비 <b>{data.kpis.downEquipment}대</b>. 해당 공정 작업 기록 불가.
               </Alert>
             )}
 

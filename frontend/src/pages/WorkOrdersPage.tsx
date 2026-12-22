@@ -61,7 +61,7 @@ export default function WorkOrdersPage() {
     <>
       <PageHeader
         title="작업 지시"
-        description={isMgr ? '승인된 작업 지시만 조립할 수 있습니다. 승인 시점에 자재를 예약합니다.' : '나에게 배정된 작업 지시입니다.'}
+        description={isMgr ? '승인된 작업 지시만 조립 가능. 승인 시 자재 예약.' : '배정된 작업 지시'}
         actions={
           <>
             <ToggleButtonGroup size="small" value={view} exclusive onChange={(_, v) => v && setView(v)}>

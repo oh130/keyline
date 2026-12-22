@@ -148,7 +148,7 @@ export default function WorkOrderDetailPage() {
                     {open ? (
                       <>
                         <Typography sx={{ opacity: 0.85, mt: 0.5 }}>
-                          남은 수량 <b>{data.remainingToBuild}</b>대. 한 대를 조립 완료로 기록하면 시리얼이 붙고 BOM만큼 부품이 오래된 로트부터 차감됩니다.
+                          남은 수량 <b>{data.remainingToBuild}</b>대. 조립 완료 시 시리얼 발급, BOM 수량만큼 오래된 로트부터 차감.
                         </Typography>
                         <Box sx={{ flex: 1 }} />
                         {data.firstStep?.equipmentDown && (
@@ -178,7 +178,7 @@ export default function WorkOrderDetailPage() {
                 <Grid size={12}>
                   <SectionCard
                     title={w.status === 'DRAFT' ? '승인 전 자재 확인' : '남은 수량 기준 자재'}
-                    subtitle={w.status === 'DRAFT' ? '다른 작업 지시가 예약한 몫을 빼고 계산합니다.' : '이 작업 지시의 예약분은 이미 확보되어 있습니다.'}
+                    subtitle={w.status === 'DRAFT' ? '다른 작업 지시 예약분 제외' : '이 작업 지시 예약분 확보됨'}
                   >
                     {shortage && (
                       <Alert severity="error" sx={{ mb: 2 }}>자재 부족으로 승인 불가. 아래 부품 입고 필요.</Alert>

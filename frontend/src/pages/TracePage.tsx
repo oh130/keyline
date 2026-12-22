@@ -73,7 +73,7 @@ export default function TracePage() {
             />
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            방향은 입력값으로 자동 결정됩니다. 결과의 로트·시리얼을 누르면 반대 방향으로 이어서 추적합니다.
+            입력값에 따라 조회 방향 자동 선택. 결과의 로트·시리얼 클릭 시 반대 방향 조회.
           </Typography>
         </CardContent>
       </Card>
